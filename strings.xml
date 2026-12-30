@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Voice Guard</string>
+    <string name="channel_name">Voice Guard</string>
+    <string name="channel_description">Фоновый мониторинг записи голоса</string>
+    <string name="service_notification">Voice Guard активен</string>
+</resources>
