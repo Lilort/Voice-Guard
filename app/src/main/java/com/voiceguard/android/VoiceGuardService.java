@@ -44,12 +44,14 @@ public class VoiceGuardService extends Service {
     private boolean changedDndByUs = false;
     private boolean stopAfterTest = false;
     private int previousNotificationVolume = -1;
-    private int previousInterruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL;
+    private int previousInterruptionFilter =
+            NotificationManager.INTERRUPTION_FILTER_ALL;
 
     private final AudioManager.AudioRecordingCallback recordingCallback =
             new AudioManager.AudioRecordingCallback() {
                 @Override
-                public void onRecordingConfigChanged(List<AudioRecordingConfiguration> configs) {
+                public void onRecordingConfigChanged(
+                        List<AudioRecordingConfiguration> configs) {
                     handleRecordingConfigs(configs);
                 }
             };
@@ -57,32 +59,53 @@ public class VoiceGuardService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        notificationManager =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         handler = new Handler(Looper.getMainLooper());
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         createNotificationChannel();
-        startForeground(NOTIFICATION_ID, buildNotification("Готов. Жду запись голоса…"));
+        startForeground(
+                NOTIFICATION_ID,
+                buildNotification("Готов. Жду запись голоса…")
+        );
 
-        // Recover safely from a process/device interruption.
+        // Безопасное восстановление после перезапуска процесса/устройства.
         try {
-            boolean persistedMuted = prefs.getBoolean(KEY_MUTED_BY_US, false);
-            List<AudioRecordingConfiguration> active = audioManager.getActiveRecordingConfigurations();
+            boolean persistedMuted =
+                    prefs.getBoolean(KEY_MUTED_BY_US, false);
+
+            List<AudioRecordingConfiguration> active =
+                    audioManager.getActiveRecordingConfigurations();
+
             boolean recording = hasVoiceRecording(active);
+
             if (persistedMuted && !recording) {
                 restoreNotificationVolume();
             } else if (persistedMuted) {
-                previousNotificationVolume = prefs.getInt(KEY_PREVIOUS_NOTIFICATION_VOLUME, -1);
+                previousNotificationVolume =
+                        prefs.getInt(
+                                KEY_PREVIOUS_NOTIFICATION_VOLUME,
+                                -1
+                        );
+
                 mutedByVolume = true;
                 shieldActive = true;
             }
         } catch (Exception ignored) {
         }
 
-        audioManager.registerAudioRecordingCallback(recordingCallback, handler);
+        audioManager.registerAudioRecordingCallback(
+                recordingCallback,
+                handler
+        );
+
         try {
-            handleRecordingConfigs(audioManager.getActiveRecordingConfigurations());
+            handleRecordingConfigs(
+                    audioManager.getActiveRecordingConfigurations()
+            );
         } catch (Exception ignored) {
         }
     }
@@ -92,22 +115,31 @@ public class VoiceGuardService extends Service {
         if (intent != null && ACTION_TEST.equals(intent.getAction())) {
             testShieldForFiveSeconds();
         }
+
         return START_STICKY;
     }
 
-    private void handleRecordingConfigs(List<AudioRecordingConfiguration> configs) {
+    private void handleRecordingConfigs(
+            List<AudioRecordingConfiguration> configs) {
+
         boolean voiceRecording = hasVoiceRecording(configs);
 
         if (voiceRecording) {
             handler.removeCallbacks(releaseRunnable);
+
             if (!shieldActive) {
                 enterShield();
             } else {
-                updateForegroundText("🔇 Запись голоса: уведомления приходят без звука");
+                updateForegroundText(
+                        "🔇 Запись голоса: уведомления приходят без звука"
+                );
             }
         } else if (shieldActive) {
             handler.removeCallbacks(releaseRunnable);
-            handler.postDelayed(releaseRunnable, RELEASE_DELAY_MS);
+            handler.postDelayed(
+                    releaseRunnable,
+                    RELEASE_DELAY_MS
+            );
         }
     }
 
@@ -115,28 +147,47 @@ public class VoiceGuardService extends Service {
         @Override
         public void run() {
             try {
-                if (hasVoiceRecording(audioManager.getActiveRecordingConfigurations())) {
-                    updateForegroundText("🔇 Запись голоса: уведомления приходят без звука");
+                if (hasVoiceRecording(
+                        audioManager.getActiveRecordingConfigurations())) {
+
+                    updateForegroundText(
+                            "🔇 Запись голоса: уведомления приходят без звука"
+                    );
+
                     return;
                 }
             } catch (Exception ignored) {
             }
+
             exitShield();
         }
     };
 
-    private boolean hasVoiceRecording(List<AudioRecordingConfiguration> configs) {
-        if (configs == null) return false;
-        for (AudioRecordingConfiguration config : configs) {
-            if (isVoiceRecording(config)) return true;
+    private boolean hasVoiceRecording(
+            List<AudioRecordingConfiguration> configs) {
+
+        if (configs == null) {
+            return false;
         }
+
+        for (AudioRecordingConfiguration config : configs) {
+            if (isVoiceRecording(config)) {
+                return true;
+            }
+        }
+
         return false;
     }
 
-    private boolean isVoiceRecording(AudioRecordingConfiguration config) {
-        if (config == null || config.isClientSilenced()) return false;
+    private boolean isVoiceRecording(
+            AudioRecordingConfiguration config) {
+
+        if (config == null || config.isClientSilenced()) {
+            return false;
+        }
 
         int source = config.getClientAudioSource();
+
         if (source == MediaRecorder.AudioSource.CAMCORDER
                 || source == MediaRecorder.AudioSource.VOICE_UPLINK
                 || source == MediaRecorder.AudioSource.VOICE_DOWNLINK
@@ -145,7 +196,9 @@ public class VoiceGuardService extends Service {
         }
 
         int mode = audioManager.getMode();
-        if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) {
+
+        if (mode == AudioManager.MODE_IN_CALL
+                || mode == AudioManager.MODE_IN_COMMUNICATION) {
             return false;
         }
 
@@ -154,7 +207,8 @@ public class VoiceGuardService extends Service {
                 || source == MediaRecorder.AudioSource.VOICE_RECOGNITION
                 || source == MediaRecorder.AudioSource.VOICE_COMMUNICATION
                 || source == MediaRecorder.AudioSource.UNPROCESSED
-                || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && source == 10); // VOICE_PERFORMANCE
+                || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && source == 10); // VOICE_PERFORMANCE
     }
 
     private void enterShield() {
@@ -162,34 +216,54 @@ public class VoiceGuardService extends Service {
             shieldActive = true;
             mutedByVolume = true;
             changedDndByUs = false;
-            updateForegroundText("🔇 Запись голоса: уведомления приходят без звука");
+
+            updateForegroundText(
+                    "🔇 Запись голоса: уведомления приходят без звука"
+            );
+
             return;
         }
 
-        // Never use DND automatically. It can suppress more than just notification sound.
-        if (prefs.getBoolean(KEY_FALLBACK_DND, false) && enterDndFallback()) {
+        // DND автоматически НЕ включаем.
+        // Он может подавить больше, чем только звук уведомлений.
+        if (prefs.getBoolean(KEY_FALLBACK_DND, false)
+                && enterDndFallback()) {
+
             shieldActive = true;
-            updateForegroundText("🔕 Резервный режим DND: уведомления сохраняются, но прерывания ограничены");
+
+            updateForegroundText(
+                    "🔕 Резервный режим DND: уведомления сохраняются, " +
+                    "но прерывания ограничены"
+            );
+
             return;
         }
 
         shieldActive = false;
-        updateForegroundText("⚠️ Не удалось отдельно приглушить звук уведомлений на этой прошивке");
+
+        updateForegroundText(
+                "⚠️ Не удалось отдельно приглушить звук уведомлений " +
+                "на этой прошивке"
+        );
     }
 
     private boolean muteNotificationStream() {
-        if (audioManager == null || audioManager.isVolumeFixed()) return false;
+        if (audioManager == null || audioManager.isVolumeFixed()) {
+            return false;
+        }
 
-        // On Android 14+ we can detect whether notification and ring audio share
-        // the same volume group. If they do, changing the notification stream
-        // would also change the ringtone, so we refuse the direct method rather
-        // than unexpectedly muting calls. An explicit DND fallback remains available.
+        // На Android 14+ проверяем, не объединены ли уведомления
+        // и звонок в одну группу громкости.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                 && notificationAndRingShareVolumeGroup()) {
             return false;
         }
 
-        int current = audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION);
+        int current =
+                audioManager.getStreamVolume(
+                        AudioManager.STREAM_NOTIFICATION
+                );
+
         if (current <= 0) {
             previousNotificationVolume = 0;
             mutedByVolume = false;
@@ -197,59 +271,106 @@ public class VoiceGuardService extends Service {
         }
 
         previousNotificationVolume = current;
+
         try {
             audioManager.setStreamVolume(
                     AudioManager.STREAM_NOTIFICATION,
                     0,
                     AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE
             );
-            int after = audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION);
-            if (after != 0) return false;
+
+            int after =
+                    audioManager.getStreamVolume(
+                            AudioManager.STREAM_NOTIFICATION
+                    );
+
+            if (after != 0) {
+                return false;
+            }
 
             prefs.edit()
                     .putBoolean(KEY_MUTED_BY_US, true)
-                    .putInt(KEY_PREVIOUS_NOTIFICATION_VOLUME, previousNotificationVolume)
+                    .putInt(
+                            KEY_PREVIOUS_NOTIFICATION_VOLUME,
+                            previousNotificationVolume
+                    )
                     .apply();
+
             mutedByVolume = true;
+
             return true;
-        } catch (SecurityException | RuntimeException e) {
+
+        } catch (RuntimeException e) {
             return false;
         }
     }
 
-
     private boolean notificationAndRingShareVolumeGroup() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false;
+        if (Build.VERSION.SDK_INT
+                < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return false;
+        }
+
         try {
-            AudioAttributes notification = new AudioAttributes.Builder()
-                    .setLegacyStreamType(AudioManager.STREAM_NOTIFICATION)
-                    .build();
-            AudioAttributes ring = new AudioAttributes.Builder()
-                    .setLegacyStreamType(AudioManager.STREAM_RING)
-                    .build();
-            int notificationGroup = audioManager.getVolumeGroupIdForAttributes(notification);
-            int ringGroup = audioManager.getVolumeGroupIdForAttributes(ring);
+            AudioAttributes notification =
+                    new AudioAttributes.Builder()
+                            .setLegacyStreamType(
+                                    AudioManager.STREAM_NOTIFICATION
+                            )
+                            .build();
+
+            AudioAttributes ring =
+                    new AudioAttributes.Builder()
+                            .setLegacyStreamType(
+                                    AudioManager.STREAM_RING
+                            )
+                            .build();
+
+            int notificationGroup =
+                    audioManager.getVolumeGroupIdForAttributes(
+                            notification
+                    );
+
+            int ringGroup =
+                    audioManager.getVolumeGroupIdForAttributes(ring);
+
             return notificationGroup == ringGroup;
+
         } catch (RuntimeException e) {
             return false;
         }
     }
 
     private void restoreNotificationVolume() {
-        int restoreTo = previousNotificationVolume >= 0
-                ? previousNotificationVolume
-                : prefs.getInt(KEY_PREVIOUS_NOTIFICATION_VOLUME, -1);
-        if (restoreTo < 0 || audioManager == null || audioManager.isVolumeFixed()) {
+        int restoreTo =
+                previousNotificationVolume >= 0
+                        ? previousNotificationVolume
+                        : prefs.getInt(
+                                KEY_PREVIOUS_NOTIFICATION_VOLUME,
+                                -1
+                        );
+
+        if (restoreTo < 0
+                || audioManager == null
+                || audioManager.isVolumeFixed()) {
+
             clearMuteState();
             return;
         }
 
         try {
-            // Restore only if the stream is still at zero. If the user changed it manually,
-            // their current value wins.
-            if (audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION) == 0) {
-                audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, restoreTo, 0);
+            // Восстанавливаем только если поток всё ещё равен нулю.
+            // Если пользователь сам поменял громкость, не перезаписываем её.
+            if (audioManager.getStreamVolume(
+                    AudioManager.STREAM_NOTIFICATION) == 0) {
+
+                audioManager.setStreamVolume(
+                        AudioManager.STREAM_NOTIFICATION,
+                        restoreTo,
+                        0
+                );
             }
+
         } catch (RuntimeException ignored) {
         } finally {
             clearMuteState();
@@ -259,6 +380,7 @@ public class VoiceGuardService extends Service {
     private void clearMuteState() {
         mutedByVolume = false;
         previousNotificationVolume = -1;
+
         prefs.edit()
                 .putBoolean(KEY_MUTED_BY_US, false)
                 .remove(KEY_PREVIOUS_NOTIFICATION_VOLUME)
@@ -266,23 +388,40 @@ public class VoiceGuardService extends Service {
     }
 
     private boolean enterDndFallback() {
-        if (notificationManager == null || !notificationManager.isNotificationPolicyAccessGranted()) {
+        if (notificationManager == null
+                || !notificationManager.isNotificationPolicyAccessGranted()) {
             return false;
         }
-        int current = notificationManager.getCurrentInterruptionFilter();
+
+        int current =
+                notificationManager.getCurrentInterruptionFilter();
+
         if (current != NotificationManager.INTERRUPTION_FILTER_ALL) {
             changedDndByUs = false;
             shieldActive = true;
             previousInterruptionFilter = current;
             return true;
         }
+
         previousInterruptionFilter = current;
-        prefs.edit().putInt(KEY_PREVIOUS_DND_FILTER, previousInterruptionFilter).apply();
+
+        prefs.edit()
+                .putInt(
+                        KEY_PREVIOUS_DND_FILTER,
+                        previousInterruptionFilter
+                )
+                .apply();
+
         try {
-            notificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS);
+            notificationManager.setInterruptionFilter(
+                    NotificationManager.INTERRUPTION_FILTER_ALARMS
+            );
+
             changedDndByUs = true;
+
             return notificationManager.getCurrentInterruptionFilter()
                     == NotificationManager.INTERRUPTION_FILTER_ALARMS;
+
         } catch (SecurityException e) {
             changedDndByUs = false;
             return false;
@@ -290,34 +429,56 @@ public class VoiceGuardService extends Service {
     }
 
     private void exitShield() {
-        if (!shieldActive && !mutedByVolume && !changedDndByUs) return;
+        if (!shieldActive
+                && !mutedByVolume
+                && !changedDndByUs) {
+            return;
+        }
 
         if (mutedByVolume) {
             restoreNotificationVolume();
         }
 
-        if (changedDndByUs && notificationManager != null
+        if (changedDndByUs
+                && notificationManager != null
                 && notificationManager.isNotificationPolicyAccessGranted()) {
+
             try {
                 if (notificationManager.getCurrentInterruptionFilter()
                         == NotificationManager.INTERRUPTION_FILTER_ALARMS) {
-                    notificationManager.setInterruptionFilter(previousInterruptionFilter);
+
+                    notificationManager.setInterruptionFilter(
+                            previousInterruptionFilter
+                    );
                 }
+
             } catch (SecurityException ignored) {
             }
         }
 
         changedDndByUs = false;
         shieldActive = false;
-        updateForegroundText("Готов. Жду запись голоса…");
+
+        updateForegroundText(
+                "Готов. Жду запись голоса…"
+        );
     }
 
     private void testShieldForFiveSeconds() {
-        if (shieldActive) return;
-        stopAfterTest = !prefs.getBoolean(KEY_ENABLED, false);
+        if (shieldActive) {
+            return;
+        }
+
+        stopAfterTest =
+                !prefs.getBoolean(KEY_ENABLED, false);
+
         enterShield();
+
         handler.postDelayed(() -> {
-            if (shieldActive) exitShield();
+            if (shieldActive) {
+                exitShield();
+            }
+
             if (stopAfterTest) {
                 stopAfterTest = false;
                 stopSelf();
@@ -326,26 +487,43 @@ public class VoiceGuardService extends Service {
     }
 
     private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notificationManager != null) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID,
-                    "Voice Guard",
-                    NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Фоновый мониторинг записи голоса");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && notificationManager != null) {
+
+            NotificationChannel channel =
+                    new NotificationChannel(
+                            CHANNEL_ID,
+                            "Voice Guard",
+                            NotificationManager.IMPORTANCE_LOW
+                    );
+
+            channel.setDescription(
+                    "Фоновый мониторинг записи голоса"
+            );
+
             channel.setShowBadge(false);
+
             notificationManager.createNotificationChannel(channel);
         }
     }
 
     private Notification buildNotification(String text) {
-        Intent openIntent = new Intent(this, MainActivity.class);
-        PendingIntent pendingIntent = PendingIntent.getActivity(
-                this, 0, openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent openIntent =
+                new Intent(this, MainActivity.class);
 
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
+        PendingIntent pendingIntent =
+                PendingIntent.getActivity(
+                        this,
+                        0,
+                        openIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT
+                                | PendingIntent.FLAG_IMMUTABLE
+                );
+
+        Notification.Builder builder =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ? new Notification.Builder(this, CHANNEL_ID)
+                        : new Notification.Builder(this);
 
         return builder
                 .setSmallIcon(R.drawable.ic_mic)
@@ -360,7 +538,10 @@ public class VoiceGuardService extends Service {
 
     private void updateForegroundText(String text) {
         if (notificationManager != null) {
-            notificationManager.notify(NOTIFICATION_ID, buildNotification(text));
+            notificationManager.notify(
+                    NOTIFICATION_ID,
+                    buildNotification(text)
+            );
         }
     }
 
@@ -368,12 +549,17 @@ public class VoiceGuardService extends Service {
     public void onDestroy() {
         try {
             if (audioManager != null) {
-                audioManager.unregisterAudioRecordingCallback(recordingCallback);
+                audioManager.unregisterAudioRecordingCallback(
+                        recordingCallback
+                );
             }
         } catch (Exception ignored) {
         }
+
         handler.removeCallbacksAndMessages(null);
+
         exitShield();
+
         super.onDestroy();
     }
 
