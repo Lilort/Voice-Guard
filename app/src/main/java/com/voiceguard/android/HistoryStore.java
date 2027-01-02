@@ -1,6 +1,7 @@
 package com.voiceguard.android;
 
 import android.content.Context;
+import android.util.Log;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -18,6 +19,7 @@ import java.util.List;
  * Хранится в простом текстовом файле (последние 100 записей).
  */
 public final class HistoryStore {
+    private static final String TAG = "VoiceGuard";
     private static final String FILE_NAME = "history.txt";
     private static final int MAX_ENTRIES = 100;
 
@@ -51,7 +53,8 @@ public final class HistoryStore {
                     writer.write("\n");
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w(TAG, "History append failed", e);
         }
     }
 
@@ -71,7 +74,8 @@ public final class HistoryStore {
                         parts[3]
                 ));
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w(TAG, "History read failed", e);
         }
         return result;
     }
@@ -79,7 +83,8 @@ public final class HistoryStore {
     public static synchronized void clear(Context context) {
         try {
             new File(context.getFilesDir(), FILE_NAME).delete();
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w(TAG, "History clear failed", e);
         }
     }
 
@@ -98,7 +103,8 @@ public final class HistoryStore {
                     lines.add(line);
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w(TAG, "History file read failed", e);
         }
         return lines;
     }

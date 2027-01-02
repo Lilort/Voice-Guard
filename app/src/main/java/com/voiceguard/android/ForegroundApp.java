@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.PowerManager;
 import android.os.Process;
+import android.util.Log;
 
 /**
  * Определение приложения на переднем плане через UsageStats
@@ -19,6 +20,8 @@ import android.os.Process;
  * которое было на экране в момент начала записи.
  */
 public final class ForegroundApp {
+    private static final String TAG = "VoiceGuard";
+
     private ForegroundApp() {
     }
 
@@ -38,6 +41,7 @@ public final class ForegroundApp {
             );
             return mode == AppOpsManager.MODE_ALLOWED;
         } catch (Exception e) {
+            Log.w(TAG, "Usage access check failed", e);
             return false;
         }
     }
@@ -67,6 +71,7 @@ public final class ForegroundApp {
             }
             return last;
         } catch (Exception e) {
+            Log.w(TAG, "Foreground app lookup failed", e);
             return null;
         }
     }
@@ -92,6 +97,7 @@ public final class ForegroundApp {
                     );
             return km != null && km.isKeyguardLocked();
         } catch (Exception e) {
+            Log.w(TAG, "Lock state check failed", e);
             return false;
         }
     }
@@ -118,6 +124,7 @@ public final class ForegroundApp {
                     && ri.activityInfo != null
                     && pkg.equals(ri.activityInfo.packageName);
         } catch (Exception e) {
+            Log.w(TAG, "Launcher resolve failed", e);
             return false;
         }
     }
