@@ -29,6 +29,7 @@ public class VoiceGuardService extends Service {
     private static final String KEY_PREVIOUS_NOTIFICATION_VOLUME = "previous_notification_volume";
     private static final String KEY_FALLBACK_DND = "fallback_dnd";
     private static final String KEY_PREVIOUS_DND_FILTER = "previous_dnd_filter";
+    private static final String KEY_DND_CHANGED_BY_US = "dnd_changed_by_us";
 
     private static final String CHANNEL_ID = "voice_guard_service";
     private static final int NOTIFICATION_ID = 1001;
@@ -76,11 +77,22 @@ public class VoiceGuardService extends Service {
         try {
             boolean persistedMuted =
                     prefs.getBoolean(KEY_MUTED_BY_US, false);
+            boolean persistedDnd =
+                    prefs.getBoolean(KEY_DND_CHANGED_BY_US, false);
 
             List<AudioRecordingConfiguration> active =
                     audioManager.getActiveRecordingConfigurations();
 
             boolean recording = hasVoiceRecording(active);
+
+            if (persistedDnd) {
+                changedDndByUs = true;
+                previousInterruptionFilter =
+                        prefs.getInt(
+                                KEY_PREVIOUS_DND_FILTER,
+                                NotificationManager.INTERRUPTION_FILTER_ALL
+                        );
+            }
 
             if (persistedMuted && !recording) {
                 restoreNotificationVolume();
@@ -93,6 +105,10 @@ public class VoiceGuardService extends Service {
 
                 mutedByVolume = true;
                 shieldActive = true;
+            }
+
+            if (persistedDnd && !recording) {
+                exitShield();
             }
         } catch (Exception ignored) {
         }
@@ -417,10 +433,15 @@ public class VoiceGuardService extends Service {
                     NotificationManager.INTERRUPTION_FILTER_ALARMS
             );
 
-            changedDndByUs = true;
+            changedDndByUs =
+                    notificationManager.getCurrentInterruptionFilter()
+                            == NotificationManager.INTERRUPTION_FILTER_ALARMS;
 
-            return notificationManager.getCurrentInterruptionFilter()
-                    == NotificationManager.INTERRUPTION_FILTER_ALARMS;
+            prefs.edit()
+                    .putBoolean(KEY_DND_CHANGED_BY_US, changedDndByUs)
+                    .apply();
+
+            return changedDndByUs;
 
         } catch (SecurityException e) {
             changedDndByUs = false;
@@ -454,6 +475,13 @@ public class VoiceGuardService extends Service {
 
             } catch (SecurityException ignored) {
             }
+        }
+
+        if (changedDndByUs) {
+            prefs.edit()
+                    .putBoolean(KEY_DND_CHANGED_BY_US, false)
+                    .remove(KEY_PREVIOUS_DND_FILTER)
+                    .apply();
         }
 
         changedDndByUs = false;
