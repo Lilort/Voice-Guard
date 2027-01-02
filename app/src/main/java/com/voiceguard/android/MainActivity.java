@@ -7,6 +7,7 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -14,6 +15,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -22,12 +24,19 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public class MainActivity extends Activity {
+    private static final String TAG = "VoiceGuard";
     private static final String PREFS = "voice_guard";
     private static final String KEY_ENABLED = "enabled";
     private static final String KEY_FALLBACK_DND = "fallback_dnd";
+    private static final String KEY_APP_FILTER_ENABLED = "app_filter_enabled";
+    private static final String KEY_ALLOWED_APPS = "allowed_apps";
     private static final int REQUEST_NOTIFICATIONS = 100;
     private static final String TEST_CHANNEL_ID = "voice_guard_test_v2";
 
@@ -36,7 +45,10 @@ public class MainActivity extends Activity {
     private TextView details;
     private Switch enableSwitch;
     private Switch fallbackSwitch;
+    private Switch appFilterSwitch;
     private Button dndAccessButton;
+    private Button pickAppsButton;
+    private TextView historyView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -122,6 +134,24 @@ public class MainActivity extends Activity {
         });
         root.addView(fallbackSwitch, new LinearLayout.LayoutParams(-1, -2));
 
+        appFilterSwitch = new Switch(this);
+        appFilterSwitch.setText("Работать только в выбранных приложениях");
+        appFilterSwitch.setChecked(prefs.getBoolean(KEY_APP_FILTER_ENABLED, false));
+        appFilterSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            prefs.edit().putBoolean(KEY_APP_FILTER_ENABLED, isChecked).apply();
+            if (isChecked && !ForegroundApp.hasUsageAccess(this)) {
+                openUsageAccessSettings();
+            }
+            refreshUi();
+        });
+        root.addView(appFilterSwitch, new LinearLayout.LayoutParams(-1, -2));
+
+        pickAppsButton = new Button(this);
+        pickAppsButton.setText("Выбрать приложения");
+        pickAppsButton.setOnClickListener(v ->
+                startActivity(new Intent(this, AppPickerActivity.class)));
+        root.addView(pickAppsButton, new LinearLayout.LayoutParams(-1, -2));
+
         Button stopButton = new Button(this);
         stopButton.setText("Остановить мониторинг");
         stopButton.setOnClickListener(v -> {
@@ -130,6 +160,24 @@ public class MainActivity extends Activity {
             stopGuard();
         });
         root.addView(stopButton, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView historyTitle = new TextView(this);
+        historyTitle.setText("История записей");
+        historyTitle.setTextSize(18);
+        historyTitle.setPadding(0, dp(20), 0, dp(6));
+        root.addView(historyTitle, new LinearLayout.LayoutParams(-1, -2));
+
+        historyView = new TextView(this);
+        historyView.setTextSize(13);
+        root.addView(historyView, new LinearLayout.LayoutParams(-1, -2));
+
+        Button clearHistoryButton = new Button(this);
+        clearHistoryButton.setText("Очистить историю");
+        clearHistoryButton.setOnClickListener(v -> {
+            HistoryStore.clear(this);
+            refreshUi();
+        });
+        root.addView(clearHistoryButton, new LinearLayout.LayoutParams(-1, -2));
 
         TextView note = new TextView(this);
         note.setText("Voice Guard не записывает, не слушает и не сохраняет микрофон. Android сообщает только факт активной записи. Приложение работает на всех устройствах Android 10+.");
@@ -145,8 +193,10 @@ public class MainActivity extends Activity {
     private void refreshUi() {
         boolean enabled = prefs.getBoolean(KEY_ENABLED, false);
         boolean fallback = prefs.getBoolean(KEY_FALLBACK_DND, true);
+        boolean appFilter = prefs.getBoolean(KEY_APP_FILTER_ENABLED, false);
         boolean batteryExempt = false;
         boolean dndAccess = false;
+        boolean usageAccess = ForegroundApp.hasUsageAccess(this);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -169,12 +219,60 @@ public class MainActivity extends Activity {
                     : "Режим: только громкость уведомлений";
             String battery = batteryExempt ? "✅ Батарея: без оптимизации" : "🟡 Батарея: оптимизация может остановить сервис";
             String dnd = dndAccess ? "✅ Доступ к «Не беспокоить» выдан" : "🟡 Доступ к «Не беспокоить» не выдан (на части устройств нужен для резерва)";
-            details.setText(String.format(Locale.getDefault(), "%s\n%s\n%s", mode, battery, dnd));
+            String usage = usageAccess ? "✅ Доступ к статистике использования выдан" : "🟡 Доступ к статистике использования не выдан (нужен для фильтра приложений)";
+            details.setText(String.format(Locale.getDefault(), "%s\n%s\n%s\n%s", mode, battery, dnd, usage));
         }
         if (dndAccessButton != null) {
             dndAccessButton.setText(dndAccess
                     ? "✅ Доступ к «Не беспокоить» выдан (открыть настройки)"
                     : "Разрешить доступ к «Не беспокоить» (резервный режим)");
+        }
+        if (pickAppsButton != null) {
+            Set<String> allowed = prefs.getStringSet(KEY_ALLOWED_APPS, null);
+            int count = allowed == null ? 0 : allowed.size();
+            pickAppsButton.setText(appFilter
+                    ? "Выбрать приложения (выбрано: " + count + ")"
+                    : "Выбрать приложения (фильтр выключен)");
+        }
+        if (historyView != null) {
+            historyView.setText(buildHistoryText());
+        }
+    }
+
+    private String buildHistoryText() {
+        List<HistoryStore.Entry> entries = HistoryStore.read(this);
+        if (entries.isEmpty()) {
+            return "Пока пусто — здесь появятся сессии записи голоса.";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        SimpleDateFormat fmt = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
+        int shown = 0;
+        for (int i = entries.size() - 1; i >= 0 && shown < 20; i--, shown++) {
+            HistoryStore.Entry e = entries.get(i);
+            long durSec = Math.max(0, (e.endMs - e.startMs) / 1000);
+            String dur = durSec >= 60
+                    ? String.format(Locale.getDefault(), "%d:%02d", durSec / 60, durSec % 60)
+                    : durSec + " с";
+            sb.append(fmt.format(new Date(e.startMs)))
+                    .append(" • ").append(dur)
+                    .append(" • ").append(e.shielded ? "🔇 без звука" : "🔔 без изменений")
+                    .append(" • ").append(appLabel(e.pkg))
+                    .append("\n");
+        }
+        return sb.toString();
+    }
+
+    private String appLabel(String pkg) {
+        if (pkg == null || pkg.isEmpty()) {
+            return "приложение не определено";
+        }
+        try {
+            PackageManager pm = getPackageManager();
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            return pm.getApplicationLabel(ai).toString();
+        } catch (Exception e) {
+            return pkg;
         }
     }
 
@@ -195,6 +293,7 @@ public class MainActivity extends Activity {
             }
             Toast.makeText(this, "Voice Guard запущен", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
+            Log.w(TAG, "Failed to start service", e);
             Toast.makeText(this, "Не удалось запустить сервис: " + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
             prefs.edit().putBoolean(KEY_ENABLED, false).apply();
         }
@@ -224,6 +323,7 @@ public class MainActivity extends Activity {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent); else startService(intent);
         } catch (Exception e) {
+            Log.w(TAG, "Failed to start test", e);
             Toast.makeText(this, "Не удалось запустить тест", Toast.LENGTH_LONG).show();
         }
     }
@@ -258,6 +358,14 @@ public class MainActivity extends Activity {
     private void openDndSettings() {
         try {
             startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
+        } catch (Exception e) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
+    }
+
+    private void openUsageAccessSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
         } catch (Exception e) {
             startActivity(new Intent(Settings.ACTION_SETTINGS));
         }

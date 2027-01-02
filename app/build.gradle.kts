@@ -19,8 +19,8 @@ android {
         applicationId = "com.voiceguard.android"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
     }
 
     signingConfigs {
@@ -54,4 +54,8 @@ android {
             versionNameSuffix = "-debug"
         }
     }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }

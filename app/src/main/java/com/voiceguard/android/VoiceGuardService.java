@@ -16,15 +16,21 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.util.Log;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 public class VoiceGuardService extends Service {
+    private static final String TAG = "VoiceGuard";
     public static final String ACTION_TEST = "com.voiceguard.android.action.TEST";
     public static final String ACTION_SET_ENABLED = "com.voiceguard.android.action.SET_ENABLED";
 
     private static final String PREFS = "voice_guard";
     private static final String KEY_ENABLED = "enabled";
+    private static final String KEY_APP_FILTER_ENABLED = "app_filter_enabled";
+    private static final String KEY_ALLOWED_APPS = "allowed_apps";
     private static final String KEY_MUTED_BY_US = "muted_notification_by_us";
     private static final String KEY_PREVIOUS_NOTIFICATION_VOLUME = "previous_notification_volume";
     private static final String KEY_FALLBACK_DND = "fallback_dnd";
@@ -50,6 +56,9 @@ public class VoiceGuardService extends Service {
     private boolean mutedByVolume = false;
     private boolean changedDndByUs = false;
     private boolean stopAfterTest = false;
+    private boolean sessionSuppressed = false;
+    private long sessionStartMs = 0;
+    private String sessionPkg = null;
     private int previousNotificationVolume = -1;
     private int previousInterruptionFilter =
             NotificationManager.INTERRUPTION_FILTER_ALL;
@@ -116,7 +125,8 @@ public class VoiceGuardService extends Service {
             if (persistedDnd && !recording) {
                 exitShield();
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w(TAG, "Restore after restart failed", e);
         }
 
         audioManager.registerAudioRecordingCallback(
@@ -128,7 +138,8 @@ public class VoiceGuardService extends Service {
             handleRecordingConfigs(
                     audioManager.getActiveRecordingConfigurations()
             );
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w(TAG, "Initial recording check failed", e);
         }
     }
 
@@ -149,20 +160,66 @@ public class VoiceGuardService extends Service {
         if (voiceRecording) {
             handler.removeCallbacks(releaseRunnable);
 
-            if (!shieldActive) {
-                enterShield();
-            } else {
+            if (shieldActive) {
                 updateForegroundText(
                         "🔇 Запись голоса: уведомления приходят без звука"
                 );
+            } else if (!sessionSuppressed) {
+                if (shouldShieldForCurrentSession()) {
+                    enterShield();
+                } else {
+                    sessionSuppressed = true;
+                    sessionStartMs = System.currentTimeMillis();
+                    sessionPkg = ForegroundApp.hasUsageAccess(this)
+                            ? ForegroundApp.getForegroundPackage(this)
+                            : null;
+
+                    updateForegroundText(
+                            "🎙 Запись в приложении вне списка — " +
+                            "звук уведомлений не меняю"
+                    );
+                }
             }
-        } else if (shieldActive) {
+        } else if (shieldActive || sessionSuppressed) {
             handler.removeCallbacks(releaseRunnable);
             handler.postDelayed(
                     releaseRunnable,
                     RELEASE_DELAY_MS
             );
         }
+    }
+
+    /**
+     * Фильтр «работать только в выбранных приложениях».
+     * Если фильтр выключен или нет доступа к статистике —
+     * защита работает везде (fail-open).
+     */
+    private boolean shouldShieldForCurrentSession() {
+        if (!prefs.getBoolean(KEY_APP_FILTER_ENABLED, false)) {
+            return true;
+        }
+        if (!ForegroundApp.hasUsageAccess(this)) {
+            return true;
+        }
+
+        String foreground = ForegroundApp.getForegroundPackage(this);
+        if (foreground == null || foreground.equals(getPackageName())) {
+            return true;
+        }
+
+        Set<String> allowed = prefs.getStringSet(
+                KEY_ALLOWED_APPS,
+                Collections.emptySet()
+        );
+
+        return allowed != null && allowed.contains(foreground);
+    }
+
+    private void beginSession() {
+        sessionStartMs = System.currentTimeMillis();
+        sessionPkg = ForegroundApp.hasUsageAccess(this)
+                ? ForegroundApp.getForegroundPackage(this)
+                : null;
     }
 
     private final Runnable releaseRunnable = new Runnable() {
@@ -172,16 +229,39 @@ public class VoiceGuardService extends Service {
                 if (hasVoiceRecording(
                         audioManager.getActiveRecordingConfigurations())) {
 
-                    updateForegroundText(
-                            "🔇 Запись голоса: уведомления приходят без звука"
-                    );
+                    if (shieldActive) {
+                        updateForegroundText(
+                                "🔇 Запись голоса: уведомления приходят без звука"
+                        );
+                    }
 
                     return;
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                Log.w(TAG, "Recording re-check failed", e);
             }
 
-            exitShield();
+            boolean wasSuppressed = sessionSuppressed;
+            if (sessionSuppressed) {
+                if (sessionStartMs > 0) {
+                    HistoryStore.append(
+                            VoiceGuardService.this,
+                            sessionStartMs,
+                            System.currentTimeMillis(),
+                            false,
+                            sessionPkg
+                    );
+                }
+                sessionSuppressed = false;
+                sessionStartMs = 0;
+                sessionPkg = null;
+            }
+
+            if (shieldActive) {
+                exitShield();
+            } else if (wasSuppressed) {
+                updateForegroundText("Готов. Жду запись голоса…");
+            }
         }
     };
 
@@ -204,33 +284,15 @@ public class VoiceGuardService extends Service {
     private boolean isVoiceRecording(
             AudioRecordingConfiguration config) {
 
-        if (config == null || config.isClientSilenced()) {
+        if (config == null) {
             return false;
         }
 
-        int source = config.getClientAudioSource();
-
-        if (source == MediaRecorder.AudioSource.CAMCORDER
-                || source == MediaRecorder.AudioSource.VOICE_UPLINK
-                || source == MediaRecorder.AudioSource.VOICE_DOWNLINK
-                || source == MediaRecorder.AudioSource.VOICE_CALL) {
-            return false;
-        }
-
-        int mode = audioManager.getMode();
-
-        if (mode == AudioManager.MODE_IN_CALL
-                || mode == AudioManager.MODE_IN_COMMUNICATION) {
-            return false;
-        }
-
-        return source == MediaRecorder.AudioSource.DEFAULT
-                || source == MediaRecorder.AudioSource.MIC
-                || source == MediaRecorder.AudioSource.VOICE_RECOGNITION
-                || source == MediaRecorder.AudioSource.VOICE_COMMUNICATION
-                || source == MediaRecorder.AudioSource.UNPROCESSED
-                || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                && source == 10); // VOICE_PERFORMANCE
+        return RecordingDetector.isVoiceRecording(
+                config.getClientAudioSource(),
+                config.isClientSilenced(),
+                audioManager.getMode()
+        );
     }
 
     private void enterShield() {
@@ -238,6 +300,7 @@ public class VoiceGuardService extends Service {
             shieldActive = true;
             mutedByVolume = true;
             changedDndByUs = false;
+            beginSession();
 
             updateForegroundText(
                     "🔇 Запись голоса: уведомления приходят без звука"
@@ -252,6 +315,7 @@ public class VoiceGuardService extends Service {
                 && enterDndFallback()) {
 
             shieldActive = true;
+            beginSession();
 
             updateForegroundText(
                     "🔕 Запись голоса: режим «Не беспокоить» — " +
@@ -597,6 +661,18 @@ public class VoiceGuardService extends Service {
             return;
         }
 
+        if (sessionStartMs > 0) {
+            HistoryStore.append(
+                    this,
+                    sessionStartMs,
+                    System.currentTimeMillis(),
+                    shieldActive,
+                    sessionPkg
+            );
+        }
+        sessionStartMs = 0;
+        sessionPkg = null;
+
         if (mutedByVolume) {
             restoreNotificationVolume();
         }
@@ -653,6 +729,10 @@ public class VoiceGuardService extends Service {
                 !prefs.getBoolean(KEY_ENABLED, false);
 
         enterShield();
+
+        // Тестовое приглушение не попадает в журнал истории.
+        sessionStartMs = 0;
+        sessionPkg = null;
 
         handler.postDelayed(() -> {
             if (shieldActive) {
@@ -733,7 +813,8 @@ public class VoiceGuardService extends Service {
                         recordingCallback
                 );
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w(TAG, "Unregister recording callback failed", e);
         }
 
         handler.removeCallbacksAndMessages(null);
