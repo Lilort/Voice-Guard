@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -15,6 +16,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.service.quicksettings.TileService;
 import android.util.Log;
 import android.view.Gravity;
 import android.widget.Button;
@@ -47,6 +49,7 @@ public class MainActivity extends Activity {
     private Switch fallbackSwitch;
     private Switch appFilterSwitch;
     private Button dndAccessButton;
+    private Button usageAccessButton;
     private Button pickAppsButton;
     private TextView historyView;
 
@@ -70,21 +73,21 @@ public class MainActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("Voice Guard");
+        title.setText(R.string.app_name);
         title.setTextSize(30);
         title.setGravity(Gravity.CENTER_HORIZONTAL);
         title.setPadding(0, 0, 0, dp(8));
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Когда любое приложение записывает голос, Voice Guard временно убирает только звук уведомлений.\nУведомления продолжают приходить и остаются в шторке.");
+        subtitle.setText(R.string.main_subtitle);
         subtitle.setTextSize(16);
         subtitle.setGravity(Gravity.CENTER_HORIZONTAL);
         subtitle.setPadding(0, 0, 0, dp(18));
         root.addView(subtitle, new LinearLayout.LayoutParams(-1, -2));
 
         enableSwitch = new Switch(this);
-        enableSwitch.setText("Работать автоматически");
+        enableSwitch.setText(R.string.switch_auto);
         enableSwitch.setTextSize(18);
         enableSwitch.setChecked(prefs.getBoolean(KEY_ENABLED, false));
         enableSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -110,22 +113,27 @@ public class MainActivity extends Activity {
         root.addView(details, new LinearLayout.LayoutParams(-1, -2));
 
         Button batteryButton = new Button(this);
-        batteryButton.setText("Разрешить работу без оптимизации батареи");
+        batteryButton.setText(R.string.btn_battery);
         batteryButton.setOnClickListener(v -> requestBatteryExemption());
         root.addView(batteryButton, new LinearLayout.LayoutParams(-1, -2));
 
         dndAccessButton = new Button(this);
-        dndAccessButton.setText("Доступ к режиму «Не беспокоить» (резервный режим)");
+        dndAccessButton.setText(R.string.btn_dnd_access);
         dndAccessButton.setOnClickListener(v -> openDndSettings());
         root.addView(dndAccessButton, new LinearLayout.LayoutParams(-1, -2));
 
+        usageAccessButton = new Button(this);
+        usageAccessButton.setText(R.string.btn_usage_access);
+        usageAccessButton.setOnClickListener(v -> openUsageAccessSettings());
+        root.addView(usageAccessButton, new LinearLayout.LayoutParams(-1, -2));
+
         Button testButton = new Button(this);
-        testButton.setText("Проверить: уведомление без звука (5 сек)");
+        testButton.setText(R.string.btn_test);
         testButton.setOnClickListener(v -> testShield());
         root.addView(testButton, new LinearLayout.LayoutParams(-1, -2));
 
         fallbackSwitch = new Switch(this);
-        fallbackSwitch.setText("Резервный режим «Не беспокоить» (если громкость уведомлений не отделяется от звонка)");
+        fallbackSwitch.setText(R.string.switch_fallback_dnd);
         fallbackSwitch.setChecked(prefs.getBoolean(KEY_FALLBACK_DND, true));
         fallbackSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefs.edit().putBoolean(KEY_FALLBACK_DND, isChecked).apply();
@@ -135,7 +143,7 @@ public class MainActivity extends Activity {
         root.addView(fallbackSwitch, new LinearLayout.LayoutParams(-1, -2));
 
         appFilterSwitch = new Switch(this);
-        appFilterSwitch.setText("Работать только в выбранных приложениях");
+        appFilterSwitch.setText(R.string.switch_app_filter);
         appFilterSwitch.setChecked(prefs.getBoolean(KEY_APP_FILTER_ENABLED, false));
         appFilterSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefs.edit().putBoolean(KEY_APP_FILTER_ENABLED, isChecked).apply();
@@ -147,13 +155,13 @@ public class MainActivity extends Activity {
         root.addView(appFilterSwitch, new LinearLayout.LayoutParams(-1, -2));
 
         pickAppsButton = new Button(this);
-        pickAppsButton.setText("Выбрать приложения");
+        pickAppsButton.setText(R.string.btn_pick_apps_off);
         pickAppsButton.setOnClickListener(v ->
                 startActivity(new Intent(this, AppPickerActivity.class)));
         root.addView(pickAppsButton, new LinearLayout.LayoutParams(-1, -2));
 
         Button stopButton = new Button(this);
-        stopButton.setText("Остановить мониторинг");
+        stopButton.setText(R.string.btn_stop);
         stopButton.setOnClickListener(v -> {
             prefs.edit().putBoolean(KEY_ENABLED, false).apply();
             if (enableSwitch != null) enableSwitch.setChecked(false);
@@ -162,7 +170,7 @@ public class MainActivity extends Activity {
         root.addView(stopButton, new LinearLayout.LayoutParams(-1, -2));
 
         TextView historyTitle = new TextView(this);
-        historyTitle.setText("История записей");
+        historyTitle.setText(R.string.history_title);
         historyTitle.setTextSize(18);
         historyTitle.setPadding(0, dp(20), 0, dp(6));
         root.addView(historyTitle, new LinearLayout.LayoutParams(-1, -2));
@@ -172,7 +180,7 @@ public class MainActivity extends Activity {
         root.addView(historyView, new LinearLayout.LayoutParams(-1, -2));
 
         Button clearHistoryButton = new Button(this);
-        clearHistoryButton.setText("Очистить историю");
+        clearHistoryButton.setText(R.string.btn_clear_history);
         clearHistoryButton.setOnClickListener(v -> {
             HistoryStore.clear(this);
             refreshUi();
@@ -180,7 +188,7 @@ public class MainActivity extends Activity {
         root.addView(clearHistoryButton, new LinearLayout.LayoutParams(-1, -2));
 
         TextView note = new TextView(this);
-        note.setText("Voice Guard не записывает, не слушает и не сохраняет микрофон. Android сообщает только факт активной записи. Приложение работает на всех устройствах Android 10+.");
+        note.setText(R.string.note_privacy);
         note.setTextSize(13);
         note.setPadding(0, dp(18), 0, 0);
         root.addView(note, new LinearLayout.LayoutParams(-1, -2));
@@ -209,30 +217,39 @@ public class MainActivity extends Activity {
         }
 
         if (status != null) {
-            status.setText(enabled
-                    ? "🟢 Защита включена"
-                    : "⚪ Защита выключена");
+            status.setText(enabled ? R.string.status_on : R.string.status_off);
         }
         if (details != null) {
-            String mode = fallback
-                    ? "Режим: громкость уведомлений + «Не беспокоить» как резерв"
-                    : "Режим: только громкость уведомлений";
-            String battery = batteryExempt ? "✅ Батарея: без оптимизации" : "🟡 Батарея: оптимизация может остановить сервис";
-            String dnd = dndAccess ? "✅ Доступ к «Не беспокоить» выдан" : "🟡 Доступ к «Не беспокоить» не выдан (на части устройств нужен для резерва)";
-            String usage = usageAccess ? "✅ Доступ к статистике использования выдан" : "🟡 Доступ к статистике использования не выдан (нужен для фильтра приложений)";
-            details.setText(String.format(Locale.getDefault(), "%s\n%s\n%s\n%s", mode, battery, dnd, usage));
+            String mode = getString(fallback
+                    ? R.string.details_mode_dnd
+                    : R.string.details_mode_vol);
+            String battery = getString(batteryExempt
+                    ? R.string.details_battery_ok
+                    : R.string.details_battery_warn);
+            String dnd = getString(dndAccess
+                    ? R.string.details_dnd_ok
+                    : R.string.details_dnd_warn);
+            String usage = getString(usageAccess
+                    ? R.string.details_usage_ok
+                    : R.string.details_usage_warn);
+            details.setText(mode + "\n" + battery + "\n" + dnd + "\n" + usage);
         }
         if (dndAccessButton != null) {
             dndAccessButton.setText(dndAccess
-                    ? "✅ Доступ к «Не беспокоить» выдан (открыть настройки)"
-                    : "Разрешить доступ к «Не беспокоить» (резервный режим)");
+                    ? R.string.btn_dnd_access_granted
+                    : R.string.btn_dnd_access);
+        }
+        if (usageAccessButton != null) {
+            usageAccessButton.setText(usageAccess
+                    ? R.string.btn_usage_access_granted
+                    : R.string.btn_usage_access);
         }
         if (pickAppsButton != null) {
             Set<String> allowed = prefs.getStringSet(KEY_ALLOWED_APPS, null);
             int count = allowed == null ? 0 : allowed.size();
             pickAppsButton.setText(appFilter
-                    ? "Выбрать приложения (выбрано: " + count + ")"
-                    : "Выбрать приложения (фильтр выключен)");
+                    ? getString(R.string.btn_pick_apps_count, count)
+                    : getString(R.string.btn_pick_apps_off));
         }
         if (historyView != null) {
             historyView.setText(buildHistoryText());
@@ -242,7 +259,7 @@ public class MainActivity extends Activity {
     private String buildHistoryText() {
         List<HistoryStore.Entry> entries = HistoryStore.read(this);
         if (entries.isEmpty()) {
-            return "Пока пусто — здесь появятся сессии записи голоса.";
+            return getString(R.string.history_empty);
         }
 
         StringBuilder sb = new StringBuilder();
@@ -252,11 +269,13 @@ public class MainActivity extends Activity {
             HistoryStore.Entry e = entries.get(i);
             long durSec = Math.max(0, (e.endMs - e.startMs) / 1000);
             String dur = durSec >= 60
-                    ? String.format(Locale.getDefault(), "%d:%02d", durSec / 60, durSec % 60)
-                    : durSec + " с";
+                    ? getString(R.string.history_dur_min, durSec / 60, durSec % 60)
+                    : getString(R.string.history_dur_sec, durSec);
             sb.append(fmt.format(new Date(e.startMs)))
                     .append(" • ").append(dur)
-                    .append(" • ").append(e.shielded ? "🔇 без звука" : "🔔 без изменений")
+                    .append(" • ").append(getString(e.shielded
+                            ? R.string.history_shielded
+                            : R.string.history_not_shielded))
                     .append(" • ").append(appLabel(e.pkg))
                     .append("\n");
         }
@@ -265,7 +284,7 @@ public class MainActivity extends Activity {
 
     private String appLabel(String pkg) {
         if (pkg == null || pkg.isEmpty()) {
-            return "приложение не определено";
+            return getString(R.string.history_app_unknown);
         }
         try {
             PackageManager pm = getPackageManager();
@@ -291,25 +310,39 @@ public class MainActivity extends Activity {
             } else {
                 startService(intent);
             }
-            Toast.makeText(this, "Voice Guard запущен", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_started, Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Log.w(TAG, "Failed to start service", e);
-            Toast.makeText(this, "Не удалось запустить сервис: " + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this,
+                    getString(R.string.toast_start_failed, e.getClass().getSimpleName()),
+                    Toast.LENGTH_LONG).show();
             prefs.edit().putBoolean(KEY_ENABLED, false).apply();
         }
+        refreshTile();
     }
 
     private void stopGuard() {
         stopService(new Intent(this, VoiceGuardService.class));
-        Toast.makeText(this, "Voice Guard остановлен", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.toast_stopped, Toast.LENGTH_SHORT).show();
+        refreshTile();
         refreshUi();
+    }
+
+    private void refreshTile() {
+        try {
+            TileService.requestListeningState(
+                    this,
+                    new ComponentName(this, VoiceGuardTileService.class));
+        } catch (Exception e) {
+            Log.w(TAG, "Tile refresh failed", e);
+        }
     }
 
     private void testShield() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
-            Toast.makeText(this, "Разреши уведомления и нажми тест ещё раз", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.toast_need_notif_perm, Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -324,7 +357,7 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent); else startService(intent);
         } catch (Exception e) {
             Log.w(TAG, "Failed to start test", e);
-            Toast.makeText(this, "Не удалось запустить тест", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.toast_test_failed, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -334,14 +367,14 @@ public class MainActivity extends Activity {
         createTestChannel(nm);
         android.app.Notification notification = new android.app.Notification.Builder(this, TEST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_mic)
-                .setContentTitle("Voice Guard — тест")
-                .setContentText("Если защита работает, уведомление видно, но звука нет")
+                .setContentTitle(getString(R.string.test_notif_title))
+                .setContentText(getString(R.string.test_notif_text))
                 .setAutoCancel(true)
                 .build();
         try {
             nm.notify(2002, notification);
         } catch (SecurityException e) {
-            Toast.makeText(this, "Нет разрешения на уведомления", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.toast_no_notif_perm, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -349,9 +382,9 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationChannel channel = new NotificationChannel(
                 TEST_CHANNEL_ID,
-                "Тестовые уведомления",
+                getString(R.string.test_channel_name),
                 NotificationManager.IMPORTANCE_DEFAULT);
-        channel.setDescription("Канал для проверки Voice Guard");
+        channel.setDescription(getString(R.string.test_channel_desc));
         nm.createNotificationChannel(channel);
     }
 
@@ -380,7 +413,7 @@ public class MainActivity extends Activity {
             try {
                 startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
             } catch (Exception ignored) {
-                Toast.makeText(this, "Открой настройки батареи вручную для Voice Guard", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.toast_battery_manual, Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -390,7 +423,7 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_NOTIFICATIONS && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Разрешение получено. Нажми тест ещё раз.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_perm_granted, Toast.LENGTH_SHORT).show();
         }
     }
 

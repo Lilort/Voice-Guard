@@ -1,0 +1,61 @@
+<resources>
+    <string name="app_name">Voice Guard</string>
+    <string name="notif_channel_name">Voice Guard</string>
+    <string name="notif_channel_desc">Фоновый мониторинг записи голоса</string>
+
+    <string name="main_subtitle">Когда любое приложение записывает голос, Voice Guard временно убирает только звук уведомлений.\nУведомления продолжают приходить и остаются в шторке.</string>
+    <string name="switch_auto">Работать автоматически</string>
+    <string name="status_on">🟢 Защита включена</string>
+    <string name="status_off">⚪ Защита выключена</string>
+    <string name="details_mode_dnd">Режим: громкость уведомлений + «Не беспокоить» как резерв</string>
+    <string name="details_mode_vol">Режим: только громкость уведомлений</string>
+    <string name="details_battery_ok">✅ Батарея: без оптимизации</string>
+    <string name="details_battery_warn">🟡 Батарея: оптимизация может остановить сервис</string>
+    <string name="details_dnd_ok">✅ Доступ к «Не беспокоить» выдан</string>
+    <string name="details_dnd_warn">🟡 Доступ к «Не беспокоить» не выдан (на части устройств нужен для резерва)</string>
+    <string name="details_usage_ok">✅ Доступ к статистике использования выдан</string>
+    <string name="details_usage_warn">🟡 Доступ к статистике использования не выдан (нужен для фильтра приложений)</string>
+    <string name="btn_battery">Разрешить работу без оптимизации батареи</string>
+    <string name="btn_dnd_access_granted">✅ Доступ к «Не беспокоить» выдан (открыть настройки)</string>
+    <string name="btn_dnd_access">Разрешить доступ к «Не беспокоить» (резервный режим)</string>
+    <string name="btn_usage_access_granted">✅ Доступ к статистике использования выдан (открыть настройки)</string>
+    <string name="btn_usage_access">Разрешить доступ к статистике использования (фильтр приложений)</string>
+    <string name="btn_test">Проверить: уведомление без звука (5 сек)</string>
+    <string name="switch_fallback_dnd">Резервный режим «Не беспокоить» (если громкость уведомлений не отделяется от звонка)</string>
+    <string name="switch_app_filter">Работать только в выбранных приложениях</string>
+    <string name="btn_pick_apps_count">Выбрать приложения (выбрано: %1$d)</string>
+    <string name="btn_pick_apps_off">Выбрать приложения (фильтр выключен)</string>
+    <string name="btn_stop">Остановить мониторинг</string>
+    <string name="history_title">История записей</string>
+    <string name="history_empty">Пока пусто — здесь появятся сессии записи голоса.</string>
+    <string name="history_dur_sec">%1$d с</string>
+    <string name="history_dur_min">%1$d:%2$02d</string>
+    <string name="history_shielded">🔇 без звука</string>
+    <string name="history_not_shielded">🔔 без изменений</string>
+    <string name="history_app_unknown">приложение не определено</string>
+    <string name="btn_clear_history">Очистить историю</string>
+    <string name="note_privacy">Voice Guard не записывает, не слушает и не сохраняет микрофон. Android сообщает только факт активной записи. Приложение работает на всех устройствах Android 10+.</string>
+
+    <string name="toast_started">Voice Guard запущен</string>
+    <string name="toast_stopped">Voice Guard остановлен</string>
+    <string name="toast_start_failed">Не удалось запустить сервис: %1$s</string>
+    <string name="toast_test_failed">Не удалось запустить тест</string>
+    <string name="toast_need_notif_perm">Разреши уведомления и нажми тест ещё раз</string>
+    <string name="toast_perm_granted">Разрешение получено. Нажми тест ещё раз.</string>
+    <string name="toast_no_notif_perm">Нет разрешения на уведомления</string>
+    <string name="toast_battery_manual">Открой настройки батареи вручную для Voice Guard</string>
+    <string name="test_channel_name">Тестовые уведомления</string>
+    <string name="test_channel_desc">Канал для проверки Voice Guard</string>
+    <string name="test_notif_title">Voice Guard — тест</string>
+    <string name="test_notif_text">Если защита работает, уведомление видно, но звука нет</string>
+
+    <string name="notif_idle">Готов. Жду запись голоса…</string>
+    <string name="notif_shielded">🔇 Запись голоса: уведомления приходят без звука</string>
+    <string name="notif_shielded_dnd">🔕 Запись голоса: режим «Не беспокоить» — звонки и будильники проходят, уведомления без звука</string>
+    <string name="notif_failed">⚠️ Не удалось отдельно приглушить звук уведомлений на этой прошивке</string>
+    <string name="notif_suppressed">🎙 Запись в приложении вне списка — звук уведомлений не меняю</string>
+
+    <string name="picker_title">Приложения, в которых работает защита</string>
+    <string name="picker_label">Выбор приложений</string>
+    <string name="picker_hint">Отметьте мессенджеры, где вы записываете голосовые. Пока запись идёт в другом приложении, звук уведомлений не меняется.</string>
+</resources>

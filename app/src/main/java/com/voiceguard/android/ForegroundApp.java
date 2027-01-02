@@ -1,9 +1,14 @@
 package com.voiceguard.android;
 
 import android.app.AppOpsManager;
+import android.app.KeyguardManager;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.os.PowerManager;
 import android.os.Process;
 
 /**
@@ -63,6 +68,57 @@ public final class ForegroundApp {
             return last;
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /**
+     * Экран выключен или устройство заблокировано. В этом состоянии
+     * статистика не знает, какое приложение пишет микрофон
+     * (например, звонок или голосовое на локскрине), поэтому фильтр
+     * приложений не должен блокировать защиту.
+     */
+    public static boolean isDeviceLockedOrScreenOff(Context context) {
+        try {
+            PowerManager pm =
+                    (PowerManager) context.getSystemService(
+                            Context.POWER_SERVICE
+                    );
+            if (pm != null && !pm.isInteractive()) {
+                return true;
+            }
+            KeyguardManager km =
+                    (KeyguardManager) context.getSystemService(
+                            Context.KEYGUARD_SERVICE
+                    );
+            return km != null && km.isKeyguardLocked();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Приложение — лаунчер или системный UI: значит, реального
+     * приложения на экране нет, и фильтровать по нему нельзя.
+     */
+    public static boolean isLauncher(Context context, String pkg) {
+        if (pkg == null) {
+            return false;
+        }
+        try {
+            if ("com.android.systemui".equals(pkg)) {
+                return true;
+            }
+            Intent home = new Intent(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo ri = context.getPackageManager().resolveActivity(
+                    home,
+                    PackageManager.MATCH_DEFAULT_ONLY
+            );
+            return ri != null
+                    && ri.activityInfo != null
+                    && pkg.equals(ri.activityInfo.packageName);
+        } catch (Exception e) {
+            return false;
         }
     }
 }

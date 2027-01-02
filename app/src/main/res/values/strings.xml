@@ -1,6 +1,61 @@
 <resources>
     <string name="app_name">Voice Guard</string>
-    <string name="channel_name">Voice Guard</string>
-    <string name="channel_description">Фоновый мониторинг записи голоса</string>
-    <string name="service_notification">Voice Guard активен</string>
+    <string name="notif_channel_name">Voice Guard</string>
+    <string name="notif_channel_desc">Background voice recording monitor</string>
+
+    <string name="main_subtitle">When any app records your voice, Voice Guard temporarily silences notification sounds only.\nNotifications keep arriving and stay in the shade.</string>
+    <string name="switch_auto">Run automatically</string>
+    <string name="status_on">🟢 Protection is on</string>
+    <string name="status_off">⚪ Protection is off</string>
+    <string name="details_mode_dnd">Mode: notification volume + Do Not Disturb fallback</string>
+    <string name="details_mode_vol">Mode: notification volume only</string>
+    <string name="details_battery_ok">✅ Battery: unrestricted</string>
+    <string name="details_battery_warn">🟡 Battery: optimization may stop the service</string>
+    <string name="details_dnd_ok">✅ Do Not Disturb access granted</string>
+    <string name="details_dnd_warn">🟡 Do Not Disturb access not granted (needed for fallback on some devices)</string>
+    <string name="details_usage_ok">✅ Usage access granted</string>
+    <string name="details_usage_warn">🟡 Usage access not granted (needed for the app filter)</string>
+    <string name="btn_battery">Allow running without battery optimization</string>
+    <string name="btn_dnd_access_granted">✅ Do Not Disturb access granted (open settings)</string>
+    <string name="btn_dnd_access">Grant Do Not Disturb access (fallback mode)</string>
+    <string name="btn_usage_access_granted">✅ Usage access granted (open settings)</string>
+    <string name="btn_usage_access">Grant usage access (app filter)</string>
+    <string name="btn_test">Test: silent notification (5 sec)</string>
+    <string name="switch_fallback_dnd">Do Not Disturb fallback (when notification volume is linked to ring)</string>
+    <string name="switch_app_filter">Run only in selected apps</string>
+    <string name="btn_pick_apps_count">Choose apps (selected: %1$d)</string>
+    <string name="btn_pick_apps_off">Choose apps (filter is off)</string>
+    <string name="btn_stop">Stop monitoring</string>
+    <string name="history_title">Recording history</string>
+    <string name="history_empty">Empty so far — recording sessions will appear here.</string>
+    <string name="history_dur_sec">%1$d s</string>
+    <string name="history_dur_min">%1$d:%2$02d</string>
+    <string name="history_shielded">🔇 muted</string>
+    <string name="history_not_shielded">🔔 unchanged</string>
+    <string name="history_app_unknown">app unknown</string>
+    <string name="btn_clear_history">Clear history</string>
+    <string name="note_privacy">Voice Guard never records, listens to, or stores your microphone. Android only reports that a recording is active. Works on all Android 10+ devices.</string>
+
+    <string name="toast_started">Voice Guard started</string>
+    <string name="toast_stopped">Voice Guard stopped</string>
+    <string name="toast_start_failed">Failed to start service: %1$s</string>
+    <string name="toast_test_failed">Failed to start the test</string>
+    <string name="toast_need_notif_perm">Allow notifications and tap test again</string>
+    <string name="toast_perm_granted">Permission granted. Tap test again.</string>
+    <string name="toast_no_notif_perm">No notification permission</string>
+    <string name="toast_battery_manual">Open battery settings manually for Voice Guard</string>
+    <string name="test_channel_name">Test notifications</string>
+    <string name="test_channel_desc">Channel for testing Voice Guard</string>
+    <string name="test_notif_title">Voice Guard — test</string>
+    <string name="test_notif_text">If protection works, the notification is visible but silent</string>
+
+    <string name="notif_idle">Ready. Waiting for a voice recording…</string>
+    <string name="notif_shielded">🔇 Voice recording: notifications arrive silently</string>
+    <string name="notif_shielded_dnd">🔕 Voice recording: Do Not Disturb — calls and alarms come through, notifications are silent</string>
+    <string name="notif_failed">⚠️ Could not silence notification sound on this firmware</string>
+    <string name="notif_suppressed">🎙 Recording in an app outside the list — notification sound unchanged</string>
+
+    <string name="picker_title">Apps where protection works</string>
+    <string name="picker_label">Choose apps</string>
+    <string name="picker_hint">Check the messengers where you record voice messages. While recording happens in another app, notification sounds are left unchanged.</string>
 </resources>

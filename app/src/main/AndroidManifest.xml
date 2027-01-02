@@ -33,7 +33,7 @@
         <activity
             android:name=".AppPickerActivity"
             android:exported="false"
-            android:label="Выбор приложений" />
+            android:label="@string/picker_label" />
 
         <receiver
             android:name=".BootReceiver"

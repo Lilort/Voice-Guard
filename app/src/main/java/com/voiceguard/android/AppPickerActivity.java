@@ -42,12 +42,12 @@ public class AppPickerActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("Приложения, в которых работает защита");
+        title.setText(R.string.picker_title);
         title.setTextSize(20);
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         TextView hint = new TextView(this);
-        hint.setText("Отметьте мессенджеры, где вы записываете голосовые. Пока запись идёт в другом приложении, звук уведомлений не меняется.");
+        hint.setText(R.string.picker_hint);
         hint.setTextSize(13);
         hint.setPadding(0, pad / 2, 0, pad);
         root.addView(hint, new LinearLayout.LayoutParams(-1, -2));

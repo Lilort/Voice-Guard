@@ -85,7 +85,7 @@ public class VoiceGuardService extends Service {
         createNotificationChannel();
         startForeground(
                 NOTIFICATION_ID,
-                buildNotification("Готов. Жду запись голоса…")
+                buildNotification(getString(R.string.notif_idle))
         );
 
         // Безопасное восстановление после перезапуска процесса/устройства.
@@ -161,9 +161,7 @@ public class VoiceGuardService extends Service {
             handler.removeCallbacks(releaseRunnable);
 
             if (shieldActive) {
-                updateForegroundText(
-                        "🔇 Запись голоса: уведомления приходят без звука"
-                );
+                updateForegroundText(getString(R.string.notif_shielded));
             } else if (!sessionSuppressed) {
                 if (shouldShieldForCurrentSession()) {
                     enterShield();
@@ -174,10 +172,7 @@ public class VoiceGuardService extends Service {
                             ? ForegroundApp.getForegroundPackage(this)
                             : null;
 
-                    updateForegroundText(
-                            "🎙 Запись в приложении вне списка — " +
-                            "звук уведомлений не меняю"
-                    );
+                    updateForegroundText(getString(R.string.notif_suppressed));
                 }
             }
         } else if (shieldActive || sessionSuppressed) {
@@ -202,8 +197,18 @@ public class VoiceGuardService extends Service {
             return true;
         }
 
+        // Экран выключен или устройство заблокировано: статистика
+        // не знает, кто пишет микрофон (звонок/голосовое на локскрине),
+        // поэтому фильтр не применяем — защита работает как обычно.
+        if (ForegroundApp.isDeviceLockedOrScreenOff(this)) {
+            return true;
+        }
+
         String foreground = ForegroundApp.getForegroundPackage(this);
         if (foreground == null || foreground.equals(getPackageName())) {
+            return true;
+        }
+        if (ForegroundApp.isLauncher(this, foreground)) {
             return true;
         }
 
@@ -231,7 +236,7 @@ public class VoiceGuardService extends Service {
 
                     if (shieldActive) {
                         updateForegroundText(
-                                "🔇 Запись голоса: уведомления приходят без звука"
+                                getString(R.string.notif_shielded)
                         );
                     }
 
@@ -260,7 +265,7 @@ public class VoiceGuardService extends Service {
             if (shieldActive) {
                 exitShield();
             } else if (wasSuppressed) {
-                updateForegroundText("Готов. Жду запись голоса…");
+                updateForegroundText(getString(R.string.notif_idle));
             }
         }
     };
@@ -302,9 +307,7 @@ public class VoiceGuardService extends Service {
             changedDndByUs = false;
             beginSession();
 
-            updateForegroundText(
-                    "🔇 Запись голоса: уведомления приходят без звука"
-            );
+            updateForegroundText(getString(R.string.notif_shielded));
 
             return;
         }
@@ -317,20 +320,14 @@ public class VoiceGuardService extends Service {
             shieldActive = true;
             beginSession();
 
-            updateForegroundText(
-                    "🔕 Запись голоса: режим «Не беспокоить» — " +
-                    "звонки и будильники проходят, уведомления без звука"
-            );
+            updateForegroundText(getString(R.string.notif_shielded_dnd));
 
             return;
         }
 
         shieldActive = false;
 
-        updateForegroundText(
-                "⚠️ Не удалось отдельно приглушить звук уведомлений " +
-                "на этой прошивке"
-        );
+        updateForegroundText(getString(R.string.notif_failed));
     }
 
     private boolean muteNotificationStream() {
@@ -715,9 +712,7 @@ public class VoiceGuardService extends Service {
         changedDndByUs = false;
         shieldActive = false;
 
-        updateForegroundText(
-                "Готов. Жду запись голоса…"
-        );
+        updateForegroundText(getString(R.string.notif_idle));
     }
 
     private void testShieldForFiveSeconds() {
@@ -753,12 +748,12 @@ public class VoiceGuardService extends Service {
             NotificationChannel channel =
                     new NotificationChannel(
                             CHANNEL_ID,
-                            "Voice Guard",
+                            getString(R.string.notif_channel_name),
                             NotificationManager.IMPORTANCE_LOW
                     );
 
             channel.setDescription(
-                    "Фоновый мониторинг записи голоса"
+                    getString(R.string.notif_channel_desc)
             );
 
             channel.setShowBadge(false);
@@ -787,7 +782,7 @@ public class VoiceGuardService extends Service {
 
         return builder
                 .setSmallIcon(R.drawable.ic_mic)
-                .setContentTitle("Voice Guard")
+                .setContentTitle(getString(R.string.app_name))
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
