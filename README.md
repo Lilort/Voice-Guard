@@ -1,61 +1,63 @@
 # Voice Guard
 
-Приложение для Android: пока вы записываете голосовое сообщение в мессенджере (или любое другое приложение записывает голос), Voice Guard автоматически убирает **звук входящих уведомлений**. Уведомления при этом продолжают приходить и остаются в шторке — просто без звука. Работает на всех устройствах Android 10+ (не только Samsung), без root.
+English | [Русский](README.ru.md)
 
-## Возможности
+Android app: while you record a voice message in a messenger (or any other app records your voice), Voice Guard automatically silences **incoming notification sounds**. Notifications still arrive and stay in the notification shade — just silently. Works on all Android 10+ devices (not only Samsung), no root required.
 
-- **Автоматическое приглушение уведомлений при записи голоса** — основной режим.
-- **Плитка в быстрых настройках** — одно касание в шторке включает и выключает защиту.
-- **Фильтр приложений** — можно ограничить защиту выбранными мессенджерами (белый список). Для этого нужно выдать приложению доступ к статистике использования. Пока запись идёт в приложении не из списка, звук уведомлений не меняется.
-- **Резервный режим «Не беспокоить»** — для устройств, где громкость уведомлений и звонка объединена: звонки и будильники проходят, уведомления — без звука.
-- **История записей** — журнал сессий: время, длительность, приглушались ли уведомления, какое приложение было на экране.
-- **Проверка в один клик** — кнопка «Проверить: уведомление без звука (5 сек)».
-- **Русский и английский интерфейс** — язык выбирается по системному (English по умолчанию, русский для русской локали).
+## Features
 
-## Как это работает
+- **Automatic notification muting during voice recording** — the core mode.
+- **Quick Settings tile** — one tap in the shade turns protection on or off.
+- **App filter** — you can limit protection to selected messengers (whitelist). This requires granting usage access to the app. While recording happens in an app outside the list, notification sounds are left unchanged.
+- **Do Not Disturb fallback** — for devices where notification and ring volume are linked: calls and alarms come through, notifications are silent.
+- **Recording history** — a journal of sessions: time, duration, whether notifications were muted, and which app was on screen.
+- **One-tap test** — the "Test: silent notification (5 sec)" button.
+- **Russian and English UI** — the language follows the system (English by default, Russian for the Russian locale).
 
-- Приложение использует системный API Android `AudioManager` (active recording configurations) и получает только **факт** того, что какая-то программа сейчас записывает голос. Оно **не записывает, не слушает и не сохраняет микрофон**.
-- На время записи обнуляется громкость потока уведомлений (`STREAM_NOTIFICATION`), после окончания — возвращается к прежнему значению.
-- Если вы сами изменили громкость во время записи — ваш выбор сохраняется.
-- Звонки и запись камерой не считаются голосовым сообщением.
-- Если на устройстве громкость уведомлений и звонка объединены (как на многих прошивках Android 14+), приложение не трогает громкость и переключается на резервный режим «Не беспокоить» (приоритетный режим: звонки и будильники проходят, уведомления — без звука). Настройки DND пользователя сохраняются и восстанавливаются после записи.
-- На Android 12+ система скрывает, какое именно приложение пишет микрофон, поэтому фильтр приложений ориентируется на приложение, открытое в момент начала записи. Если экран выключен или устройство заблокировано (звонок/голосовое на локскрине), фильтр не применяется — защита работает как обычно.
+## How it works
 
-## Установка
+- The app uses Android's system API `AudioManager` (active recording configurations) and only receives the **fact** that some app is currently recording voice. It does **not** record, listen to, or store your microphone.
+- While recording is active, the notification volume stream (`STREAM_NOTIFICATION`) is set to zero and restored afterwards.
+- If you change the volume yourself during recording, your choice wins.
+- Calls and camera recording are not treated as voice messages.
+- If notification and ring volume are linked on your device (as on many Android 14+ firmwares), the app does not touch the volume and switches to the "Do Not Disturb" fallback (priority mode: calls and alarms come through, notifications are silent). Your DND settings are saved and restored after recording.
+- On Android 12+ the system hides which app is recording the microphone, so the app filter relies on the app that was on screen when recording started. If the screen is off or the device is locked (a call or voice message on the lock screen), the filter is not applied — protection works as usual.
 
-1. Скачайте APK из раздела [Releases](../../releases) (последняя версия).
-2. Откройте файл на телефоне. Android попросит разрешить установку из этого источника — это стандартное требование для приложений не из Google Play.
-3. Запустите Voice Guard и включите переключатель **«Работать автоматически»**.
-4. При желании разрешите работу без оптимизации батареи (кнопка в приложении) — тогда Samsung/другие прошивки не будут останавливать сервис.
-5. Для резервного режима на устройствах, где громкость уведомлений не отделяется от звонка, дайте доступ к «Не беспокоить» (кнопка в приложении).
-6. Для фильтра приложений включите «Работать только в выбранных приложениях» и выдайте доступ к статистике использования.
-7. Плитка: в шторке нажмите «Изменить» / «Добавить» и перетащите плитку **Voice Guard**.
+## Installation
 
-Приложение подписано и готово к установке сразу после скачивания.
+1. Download the APK from [Releases](../../releases) (latest version).
+2. Open the file on your phone. Android will ask to allow installing from this source — a standard requirement for apps outside Google Play.
+3. Launch Voice Guard and enable **"Run automatically"**.
+4. Optionally allow running without battery optimization (button in the app) — this stops Samsung/other firmwares from killing the service.
+5. For the fallback mode on devices where notification volume is not separate from ring, grant Do Not Disturb access (button in the app).
+6. For the app filter, enable "Run only in selected apps" and grant usage access.
+7. Tile: in the shade tap "Edit" / "Add" and drag the **Voice Guard** tile in.
 
-## Проверка
+The APK is signed and ready to install right after downloading.
 
-В приложении есть кнопка «Проверить: уведомление без звука (5 сек)» — она приглушает уведомления на 5 секунд и публикует тестовое уведомление, чтобы убедиться, что всё работает, без второго телефона.
+## Testing
 
-Также можно проверить вживую: включить защиту, начать запись голосового в Telegram/WhatsApp и попросить кого-то прислать сообщение — уведомление придёт, но без звука.
+The app has a "Test: silent notification (5 sec)" button — it mutes notifications for 5 seconds and posts a test notification, so you can verify it works without a second phone.
 
-## Совместимость
+You can also test for real: enable protection, start recording a voice message in Telegram/WhatsApp and have someone send you a message — the notification arrives silently.
 
-- Android 10 (API 29) и выше
-- Любые устройства: Samsung, Google Pixel, Xiaomi, OnePlus и т.д.
-- Без root
+## Compatibility
 
-## Сборка из исходников
+- Android 10 (API 29) and above
+- Any device: Samsung, Google Pixel, Xiaomi, OnePlus, etc.
+- No root
 
-Нужны JDK 17 и Android SDK (platform 36, build-tools 36.0.0).
+## Building from source
+
+Requires JDK 17 and the Android SDK (platform 36, build-tools 36.0.0).
 
 ```bash
-gradle testDebugUnitTest      # юнит-тесты
+gradle testDebugUnitTest      # unit tests
 gradle assembleDebug          # debug APK
-gradle assembleRelease        # release APK (подпись, если есть keystore.properties)
+gradle assembleRelease        # release APK (signed if keystore.properties exists)
 ```
 
-Для подписи release-сборки создайте в корне проекта `keystore.properties`:
+To sign release builds, create `keystore.properties` in the project root:
 
 ```
 storeFile=release.keystore
@@ -64,10 +66,10 @@ keyAlias=voiceguard
 keyPassword=...
 ```
 
-В GitHub Actions подпись настраивается через секреты репозитория (Settings → Secrets and variables → Actions):
-`KEYSTORE_BASE64` (release.keystore в base64), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
-Если секреты не заданы, CI собирает неподписанный release APK. Тесты (`testDebugUnitTest`) запускаются в CI на каждый push.
+In GitHub Actions, signing is configured via repository secrets (Settings → Secrets and variables → Actions):
+`KEYSTORE_BASE64` (release.keystore in base64), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+If the secrets are not set, CI builds an unsigned release APK. Tests (`testDebugUnitTest`) run in CI on every push.
 
-## Лицензия
+## License
 
-MIT — см. [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
