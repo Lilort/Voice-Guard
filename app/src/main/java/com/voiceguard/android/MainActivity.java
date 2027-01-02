@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private TextView details;
     private Switch enableSwitch;
     private Switch fallbackSwitch;
+    private Button dndAccessButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -76,7 +77,12 @@ public class MainActivity extends Activity {
         enableSwitch.setChecked(prefs.getBoolean(KEY_ENABLED, false));
         enableSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefs.edit().putBoolean(KEY_ENABLED, isChecked).apply();
-            if (isChecked) startGuard(); else stopGuard();
+            if (isChecked) {
+                requestNotificationPermissionIfNeeded();
+                startGuard();
+            } else {
+                stopGuard();
+            }
             refreshUi();
         });
         root.addView(enableSwitch, new LinearLayout.LayoutParams(-1, -2));
@@ -96,14 +102,19 @@ public class MainActivity extends Activity {
         batteryButton.setOnClickListener(v -> requestBatteryExemption());
         root.addView(batteryButton, new LinearLayout.LayoutParams(-1, -2));
 
+        dndAccessButton = new Button(this);
+        dndAccessButton.setText("Доступ к режиму «Не беспокоить» (резервный режим)");
+        dndAccessButton.setOnClickListener(v -> openDndSettings());
+        root.addView(dndAccessButton, new LinearLayout.LayoutParams(-1, -2));
+
         Button testButton = new Button(this);
         testButton.setText("Проверить: уведомление без звука (5 сек)");
         testButton.setOnClickListener(v -> testShield());
         root.addView(testButton, new LinearLayout.LayoutParams(-1, -2));
 
         fallbackSwitch = new Switch(this);
-        fallbackSwitch.setText("Запасной режим DND (не рекомендуется)");
-        fallbackSwitch.setChecked(prefs.getBoolean(KEY_FALLBACK_DND, false));
+        fallbackSwitch.setText("Резервный режим «Не беспокоить» (если громкость уведомлений не отделяется от звонка)");
+        fallbackSwitch.setChecked(prefs.getBoolean(KEY_FALLBACK_DND, true));
         fallbackSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefs.edit().putBoolean(KEY_FALLBACK_DND, isChecked).apply();
             if (isChecked) openDndSettings();
@@ -121,7 +132,7 @@ public class MainActivity extends Activity {
         root.addView(stopButton, new LinearLayout.LayoutParams(-1, -2));
 
         TextView note = new TextView(this);
-        note.setText("Voice Guard не записывает, не слушает и не сохраняет микрофон. Android сообщает только факт активной записи. Обычный режим не меняет DND и не блокирует уведомления.");
+        note.setText("Voice Guard не записывает, не слушает и не сохраняет микрофон. Android сообщает только факт активной записи. Приложение работает на всех устройствах Android 10+.");
         note.setTextSize(13);
         note.setPadding(0, dp(18), 0, 0);
         root.addView(note, new LinearLayout.LayoutParams(-1, -2));
@@ -133,12 +144,18 @@ public class MainActivity extends Activity {
 
     private void refreshUi() {
         boolean enabled = prefs.getBoolean(KEY_ENABLED, false);
-        boolean fallback = prefs.getBoolean(KEY_FALLBACK_DND, false);
+        boolean fallback = prefs.getBoolean(KEY_FALLBACK_DND, true);
         boolean batteryExempt = false;
+        boolean dndAccess = false;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             batteryExempt = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        }
+
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            dndAccess = nm.isNotificationPolicyAccessGranted();
         }
 
         if (status != null) {
@@ -147,10 +164,24 @@ public class MainActivity extends Activity {
                     : "⚪ Защита выключена");
         }
         if (details != null) {
-            String mode = fallback ? "Режим: только звук уведомлений + DND как резерв" : "Режим: только звук уведомлений";
+            String mode = fallback
+                    ? "Режим: громкость уведомлений + «Не беспокоить» как резерв"
+                    : "Режим: только громкость уведомлений";
             String battery = batteryExempt ? "✅ Батарея: без оптимизации" : "🟡 Батарея: оптимизация может остановить сервис";
-            String note = "ℹ️ Основной режим не меняет DND и не скрывает уведомления";
-            details.setText(String.format(Locale.getDefault(), "%s\n%s\n%s", mode, battery, note));
+            String dnd = dndAccess ? "✅ Доступ к «Не беспокоить» выдан" : "🟡 Доступ к «Не беспокоить» не выдан (на части устройств нужен для резерва)";
+            details.setText(String.format(Locale.getDefault(), "%s\n%s\n%s", mode, battery, dnd));
+        }
+        if (dndAccessButton != null) {
+            dndAccessButton.setText(dndAccess
+                    ? "✅ Доступ к «Не беспокоить» выдан (открыть настройки)"
+                    : "Разрешить доступ к «Не беспокоить» (резервный режим)");
+        }
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
         }
     }
 

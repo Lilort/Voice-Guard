@@ -30,6 +30,12 @@ public class VoiceGuardService extends Service {
     private static final String KEY_FALLBACK_DND = "fallback_dnd";
     private static final String KEY_PREVIOUS_DND_FILTER = "previous_dnd_filter";
     private static final String KEY_DND_CHANGED_BY_US = "dnd_changed_by_us";
+    private static final String KEY_POLICY_CHANGED_BY_US = "policy_changed_by_us";
+    private static final String KEY_PREV_POLICY_CATEGORIES = "prev_policy_categories";
+    private static final String KEY_PREV_POLICY_CALL_SENDERS = "prev_policy_call_senders";
+    private static final String KEY_PREV_POLICY_MESSAGE_SENDERS = "prev_policy_message_senders";
+    private static final String KEY_PREV_POLICY_CONVERSATION_SENDERS = "prev_policy_conversation_senders";
+    private static final String KEY_PREV_POLICY_SUPPRESSED_EFFECTS = "prev_policy_suppressed_effects";
 
     private static final String CHANNEL_ID = "voice_guard_service";
     private static final int NOTIFICATION_ID = 1001;
@@ -240,16 +246,16 @@ public class VoiceGuardService extends Service {
             return;
         }
 
-        // DND автоматически НЕ включаем.
-        // Он может подавить больше, чем только звук уведомлений.
-        if (prefs.getBoolean(KEY_FALLBACK_DND, false)
+        // Резервный режим «Не беспокоить»: включаем, если отдельно
+        // приглушить громкость уведомлений на этом устройстве нельзя.
+        if (prefs.getBoolean(KEY_FALLBACK_DND, true)
                 && enterDndFallback()) {
 
             shieldActive = true;
 
             updateForegroundText(
-                    "🔕 Резервный режим DND: уведомления сохраняются, " +
-                    "но прерывания ограничены"
+                    "🔕 Запись голоса: режим «Не беспокоить» — " +
+                    "звонки и будильники проходят, уведомления без звука"
             );
 
             return;
@@ -279,6 +285,10 @@ public class VoiceGuardService extends Service {
                 audioManager.getStreamVolume(
                         AudioManager.STREAM_NOTIFICATION
                 );
+        int ringBefore =
+                audioManager.getStreamVolume(
+                        AudioManager.STREAM_RING
+                );
 
         if (current <= 0) {
             previousNotificationVolume = 0;
@@ -301,6 +311,28 @@ public class VoiceGuardService extends Service {
                     );
 
             if (after != 0) {
+                return false;
+            }
+
+            // На устройствах, где уведомления и звонок используют одну
+            // громкость, обнуление уведомлений обнулило и звонок —
+            // откатываем и оставляем работу резервному режиму.
+            if (ringBefore > 0
+                    && audioManager.getStreamVolume(
+                            AudioManager.STREAM_RING) == 0) {
+
+                audioManager.setStreamVolume(
+                        AudioManager.STREAM_RING,
+                        ringBefore,
+                        0
+                );
+                audioManager.setStreamVolume(
+                        AudioManager.STREAM_NOTIFICATION,
+                        current,
+                        0
+                );
+
+                previousNotificationVolume = -1;
                 return false;
             }
 
@@ -419,33 +451,142 @@ public class VoiceGuardService extends Service {
             return true;
         }
 
-        previousInterruptionFilter = current;
-
-        prefs.edit()
-                .putInt(
-                        KEY_PREVIOUS_DND_FILTER,
-                        previousInterruptionFilter
-                )
-                .apply();
-
         try {
+            NotificationManager.Policy previous =
+                    notificationManager.getNotificationPolicy();
+
+            if (previous == null) {
+                return false;
+            }
+
+            prefs.edit()
+                    .putInt(
+                            KEY_PREVIOUS_DND_FILTER,
+                            current
+                    )
+                    .putInt(
+                            KEY_PREV_POLICY_CATEGORIES,
+                            previous.priorityCategories
+                    )
+                    .putInt(
+                            KEY_PREV_POLICY_CALL_SENDERS,
+                            previous.priorityCallSenders
+                    )
+                    .putInt(
+                            KEY_PREV_POLICY_MESSAGE_SENDERS,
+                            previous.priorityMessageSenders
+                    )
+                    .putInt(
+                            KEY_PREV_POLICY_CONVERSATION_SENDERS,
+                            previous.priorityConversationSenders
+                    )
+                    .putInt(
+                            KEY_PREV_POLICY_SUPPRESSED_EFFECTS,
+                            previous.suppressedVisualEffects
+                    )
+                    .apply();
+
+            previousInterruptionFilter = current;
+
+            // Приоритетный режим «Не беспокоить»: пропускаем только
+            // звонки и будильники, остальные уведомления — без звука.
+            NotificationManager.Policy desired = buildPolicy(
+                    NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
+                            | NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS,
+                    NotificationManager.Policy.PRIORITY_SENDERS_ANY,
+                    previous.priorityMessageSenders,
+                    NotificationManager.Policy.CONVERSATION_SENDERS_NONE,
+                    previous.suppressedVisualEffects
+            );
+
+            notificationManager.setNotificationPolicy(desired);
             notificationManager.setInterruptionFilter(
-                    NotificationManager.INTERRUPTION_FILTER_ALARMS
+                    NotificationManager.INTERRUPTION_FILTER_PRIORITY
             );
 
             changedDndByUs =
                     notificationManager.getCurrentInterruptionFilter()
-                            == NotificationManager.INTERRUPTION_FILTER_ALARMS;
+                            == NotificationManager.INTERRUPTION_FILTER_PRIORITY;
+
+            if (!changedDndByUs) {
+                notificationManager.setNotificationPolicy(previous);
+                return false;
+            }
 
             prefs.edit()
-                    .putBoolean(KEY_DND_CHANGED_BY_US, changedDndByUs)
+                    .putBoolean(KEY_DND_CHANGED_BY_US, true)
+                    .putBoolean(KEY_POLICY_CHANGED_BY_US, true)
                     .apply();
 
-            return changedDndByUs;
+            return true;
 
-        } catch (SecurityException e) {
+        } catch (RuntimeException e) {
             changedDndByUs = false;
             return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private NotificationManager.Policy buildPolicy(
+            int categories,
+            int callSenders,
+            int messageSenders,
+            int conversationSenders,
+            int suppressedEffects) {
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return new NotificationManager.Policy(
+                    categories,
+                    callSenders,
+                    messageSenders,
+                    conversationSenders,
+                    suppressedEffects
+            );
+        }
+
+        try {
+            return new NotificationManager.Policy(
+                    categories,
+                    callSenders,
+                    messageSenders,
+                    suppressedEffects
+            );
+        } catch (NoSuchMethodError e) {
+            return new NotificationManager.Policy(
+                    categories,
+                    callSenders,
+                    messageSenders
+            );
+        }
+    }
+
+    private void restorePreviousPolicy() {
+        if (notificationManager == null
+                || !prefs.getBoolean(KEY_POLICY_CHANGED_BY_US, false)) {
+            return;
+        }
+
+        try {
+            NotificationManager.Policy previous = buildPolicy(
+                    prefs.getInt(KEY_PREV_POLICY_CATEGORIES, 0),
+                    prefs.getInt(KEY_PREV_POLICY_CALL_SENDERS, 0),
+                    prefs.getInt(KEY_PREV_POLICY_MESSAGE_SENDERS, 0),
+                    prefs.getInt(KEY_PREV_POLICY_CONVERSATION_SENDERS, 0),
+                    prefs.getInt(KEY_PREV_POLICY_SUPPRESSED_EFFECTS, 0)
+            );
+
+            notificationManager.setNotificationPolicy(previous);
+
+        } catch (RuntimeException ignored) {
+        } finally {
+            prefs.edit()
+                    .putBoolean(KEY_POLICY_CHANGED_BY_US, false)
+                    .remove(KEY_PREV_POLICY_CATEGORIES)
+                    .remove(KEY_PREV_POLICY_CALL_SENDERS)
+                    .remove(KEY_PREV_POLICY_MESSAGE_SENDERS)
+                    .remove(KEY_PREV_POLICY_CONVERSATION_SENDERS)
+                    .remove(KEY_PREV_POLICY_SUPPRESSED_EFFECTS)
+                    .apply();
         }
     }
 
@@ -460,24 +601,35 @@ public class VoiceGuardService extends Service {
             restoreNotificationVolume();
         }
 
-        if (changedDndByUs
-                && notificationManager != null
-                && notificationManager.isNotificationPolicyAccessGranted()) {
-
-            try {
-                if (notificationManager.getCurrentInterruptionFilter()
-                        == NotificationManager.INTERRUPTION_FILTER_ALARMS) {
-
-                    notificationManager.setInterruptionFilter(
-                            previousInterruptionFilter
-                    );
-                }
-
-            } catch (SecurityException ignored) {
-            }
-        }
-
         if (changedDndByUs) {
+            if (notificationManager != null
+                    && notificationManager.isNotificationPolicyAccessGranted()) {
+
+                try {
+                    int currentFilter =
+                            notificationManager.getCurrentInterruptionFilter();
+
+                    boolean weSetPriority =
+                            currentFilter == NotificationManager
+                                    .INTERRUPTION_FILTER_PRIORITY
+                                    && previousInterruptionFilter
+                                    == NotificationManager.INTERRUPTION_FILTER_ALL;
+
+                    if (currentFilter == NotificationManager
+                            .INTERRUPTION_FILTER_ALARMS
+                            || weSetPriority) {
+
+                        notificationManager.setInterruptionFilter(
+                                previousInterruptionFilter
+                        );
+                    }
+
+                } catch (SecurityException ignored) {
+                }
+            }
+
+            restorePreviousPolicy();
+
             prefs.edit()
                     .putBoolean(KEY_DND_CHANGED_BY_US, false)
                     .remove(KEY_PREVIOUS_DND_FILTER)
