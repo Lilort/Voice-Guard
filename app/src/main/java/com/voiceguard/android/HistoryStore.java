@@ -22,6 +22,7 @@ public final class HistoryStore {
     private static final String TAG = "VoiceGuard";
     private static final String FILE_NAME = "history.txt";
     private static final int MAX_ENTRIES = 100;
+    private static final long MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000;
 
     private HistoryStore() {
     }
@@ -36,6 +37,22 @@ public final class HistoryStore {
         try {
             File file = new File(context.getFilesDir(), FILE_NAME);
             List<String> lines = readLines(file);
+
+            // Записи старше 30 дней удаляем.
+            long cutoff = System.currentTimeMillis() - MAX_AGE_MS;
+            List<String> fresh = new ArrayList<>();
+            for (String line : lines) {
+                try {
+                    int sep = line.indexOf('|');
+                    long start = Long.parseLong(line.substring(0, sep));
+                    if (start >= cutoff) {
+                        fresh.add(line);
+                    }
+                } catch (Exception e) {
+                    // Битая строка — просто отбрасываем.
+                }
+            }
+            lines = fresh;
 
             lines.add(startMs + "|" + endMs + "|"
                     + (shielded ? "1" : "0") + "|"

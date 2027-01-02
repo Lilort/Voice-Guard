@@ -46,34 +46,69 @@ public final class ForegroundApp {
         }
     }
 
+    /**
+     * Есть ли хоть один рабочий источник определения
+     * foreground-приложения: статистика использования
+     * или accessibility-сервис.
+     */
+    public static boolean canDetectForeground(Context context) {
+        return hasUsageAccess(context)
+                || ForegroundAccessibilityService.isConnected();
+    }
+
+    /**
+     * Включён ли наш accessibility-сервис в настройках
+     * специальных возможностей.
+     */
+    public static boolean isAccessibilityServiceEnabled(Context context) {
+        try {
+            String enabled = android.provider.Settings.Secure.getString(
+                    context.getContentResolver(),
+                    android.provider.Settings.Secure
+                            .ENABLED_ACCESSIBILITY_SERVICES
+            );
+            return enabled != null
+                    && enabled.contains(context.getPackageName())
+                    && enabled.contains("ForegroundAccessibilityService");
+        } catch (Exception e) {
+            Log.w(TAG, "Accessibility state check failed", e);
+            return false;
+        }
+    }
+
     public static String getForegroundPackage(Context context) {
+        String fromUsageStats = null;
         try {
             UsageStatsManager usm =
                     (UsageStatsManager) context.getSystemService(
                             Context.USAGE_STATS_SERVICE
                     );
-            if (usm == null) {
-                return null;
-            }
-            long now = System.currentTimeMillis();
-            UsageEvents events = usm.queryEvents(now - 60_000L, now);
-            if (events == null) {
-                return null;
-            }
-            String last = null;
-            UsageEvents.Event event = new UsageEvents.Event();
-            while (events.hasNextEvent()) {
-                events.getNextEvent(event);
-                if (event.getEventType()
-                        == UsageEvents.Event.ACTIVITY_RESUMED) {
-                    last = event.getPackageName();
+            if (usm != null) {
+                long now = System.currentTimeMillis();
+                UsageEvents events = usm.queryEvents(now - 60_000L, now);
+                if (events != null) {
+                    UsageEvents.Event event = new UsageEvents.Event();
+                    while (events.hasNextEvent()) {
+                        events.getNextEvent(event);
+                        if (event.getEventType()
+                                == UsageEvents.Event.ACTIVITY_RESUMED) {
+                            fromUsageStats = event.getPackageName();
+                        }
+                    }
                 }
             }
-            return last;
         } catch (Exception e) {
             Log.w(TAG, "Foreground app lookup failed", e);
-            return null;
         }
+
+        if (fromUsageStats != null) {
+            return fromUsageStats;
+        }
+
+        // На части прошивок (Xiaomi/Huawei и др.) UsageStats
+        // возвращает пустоту — берём приложение из
+        // accessibility-сервиса, если он включён.
+        return ForegroundAccessibilityService.getLastPackage();
     }
 
     /**

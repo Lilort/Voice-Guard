@@ -22,7 +22,27 @@
     <string name="btn_usage_access">Grant usage access (app filter)</string>
     <string name="btn_test">Test: silent notification (5 sec)</string>
     <string name="switch_fallback_dnd">Do Not Disturb fallback (when notification volume is linked to ring)</string>
-    <string name="switch_app_filter">Run only in selected apps</string>
+    <string name="btn_pause_15">Pause 15 min</string>
+    <string name="btn_pause_30">Pause 30 min</string>
+    <string name="btn_pause_60">Pause 1 hour</string>
+    <string name="btn_pause_resume">Resume protection</string>
+    <string name="status_paused">⏸ Paused until %1$s</string>
+    <string name="filter_mode_title">App filter</string>
+    <string name="filter_mode_off">Off — protect everywhere</string>
+    <string name="filter_mode_whitelist">Only in selected apps</string>
+    <string name="filter_mode_blacklist">Everywhere except selected apps</string>
+    <string name="btn_accessibility">Accessibility access (fallback foreground detection)</string>
+    <string name="btn_accessibility_granted">✅ Accessibility access granted (open settings)</string>
+    <string name="details_usage_alt_ok">✅ Filter: foreground detection via accessibility</string>
+    <string name="oem_title">Background work and autostart</string>
+    <string name="oem_hint_generic">Some firmwares stop background services. Allow Voice Guard to run without battery optimization and enable autostart in system settings if available.</string>
+    <string name="oem_hint_samsung">Samsung: Settings → Battery → Background usage limits — make sure Voice Guard is not in Sleeping apps. Also disable battery optimization for the app.</string>
+    <string name="oem_hint_xiaomi">Xiaomi (MIUI/HyperOS): Settings → Apps → Voice Guard → Autostart ON, Battery saver → No restrictions. Also lock the app in Recents.</string>
+    <string name="oem_hint_huawei">Huawei/Honor (EMUI): Settings → Battery → App launch → Voice Guard → Manage manually: enable Auto-launch, Secondary launch and Run in background.</string>
+    <string name="oem_hint_oppo">OPPO/Realme/OnePlus: Settings → Battery → App battery management → Voice Guard → Allow background activity; enable Auto launch.</string>
+    <string name="oem_hint_vivo">vivo/iQOO: Settings → Battery → Background power consumption management → Voice Guard → allow high background power consumption; enable Auto-start.</string>
+    <string name="accessibility_label">Voice Guard foreground tracker</string>
+    <string name="accessibility_desc">Tracks which app is on screen so the Voice Guard app filter works on devices where usage statistics are unreliable. Does not read screen content.</string>
     <string name="btn_pick_apps_count">Choose apps (selected: %1$d)</string>
     <string name="btn_pick_apps_off">Choose apps (filter is off)</string>
     <string name="btn_stop">Stop monitoring</string>
@@ -54,8 +74,9 @@
     <string name="notif_shielded_dnd">🔕 Voice recording: Do Not Disturb — calls and alarms come through, notifications are silent</string>
     <string name="notif_failed">⚠️ Could not silence notification sound on this firmware</string>
     <string name="notif_suppressed">🎙 Recording in an app outside the list — notification sound unchanged</string>
+    <string name="notif_paused_until">⏸ Paused until %1$s — notifications are not muted</string>
 
     <string name="picker_title">Apps where protection works</string>
     <string name="picker_label">Choose apps</string>
-    <string name="picker_hint">Check the messengers where you record voice messages. While recording happens in another app, notification sounds are left unchanged.</string>
+    <string name="picker_hint">Check the apps for the filter: in whitelist mode protection works only in them, in blacklist mode — everywhere except them.</string>
 </resources>

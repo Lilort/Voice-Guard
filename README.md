@@ -8,9 +8,12 @@ Android app: while you record a voice message in a messenger (or any other app r
 
 - **Automatic notification muting during voice recording** — the core mode.
 - **Quick Settings tile** — one tap in the shade turns protection on or off.
-- **App filter** — you can limit protection to selected messengers (whitelist). This requires granting usage access to the app. While recording happens in an app outside the list, notification sounds are left unchanged.
+- **App filter with two modes** — whitelist (protect only in selected apps) or blacklist (protect everywhere except selected apps). Requires usage access; on firmwares where usage statistics are unreliable, an optional Accessibility service can detect the foreground app instead.
+- **Pause timer** — pause protection for 15/30/60 minutes without stopping the service; it resumes automatically.
 - **Do Not Disturb fallback** — for devices where notification and ring volume are linked: calls and alarms come through, notifications are silent.
-- **Recording history** — a journal of sessions: time, duration, whether notifications were muted, and which app was on screen.
+- **Recording history** — a journal of sessions: time, duration, whether notifications were muted, and which app was on screen (kept for 30 days, up to 100 entries).
+- **OEM battery guide** — hints for Samsung, Xiaomi, Huawei, OPPO, vivo and others on keeping the service alive.
+- **Automation support** — control from Tasker/MacroDroid via broadcasts (`com.voiceguard.android.action.SET_ENABLED` with `enabled` extra, `...PAUSE` with `minutes` extra, `...RESUME`).
 - **One-tap test** — the "Test: silent notification (5 sec)" button.
 - **Russian and English UI** — the language follows the system (English by default, Russian for the Russian locale).
 

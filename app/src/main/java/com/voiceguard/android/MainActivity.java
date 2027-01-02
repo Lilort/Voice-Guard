@@ -19,8 +19,11 @@ import android.provider.Settings;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -37,8 +40,8 @@ public class MainActivity extends Activity {
     private static final String PREFS = "voice_guard";
     private static final String KEY_ENABLED = "enabled";
     private static final String KEY_FALLBACK_DND = "fallback_dnd";
-    private static final String KEY_APP_FILTER_ENABLED = "app_filter_enabled";
     private static final String KEY_ALLOWED_APPS = "allowed_apps";
+    private static final String KEY_PAUSE_UNTIL = "pause_until_ms";
     private static final int REQUEST_NOTIFICATIONS = 100;
     private static final String TEST_CHANNEL_ID = "voice_guard_test_v2";
 
@@ -47,10 +50,12 @@ public class MainActivity extends Activity {
     private TextView details;
     private Switch enableSwitch;
     private Switch fallbackSwitch;
-    private Switch appFilterSwitch;
+    private RadioGroup filterGroup;
     private Button dndAccessButton;
     private Button usageAccessButton;
+    private Button accessibilityButton;
     private Button pickAppsButton;
+    private Button resumePauseButton;
     private TextView historyView;
 
     @Override
@@ -112,6 +117,19 @@ public class MainActivity extends Activity {
         details.setPadding(0, 0, 0, dp(14));
         root.addView(details, new LinearLayout.LayoutParams(-1, -2));
 
+        // Временная пауза: сервис продолжает работать, приглушение отключено.
+        LinearLayout pauseRow = new LinearLayout(this);
+        pauseRow.setOrientation(LinearLayout.HORIZONTAL);
+        addPauseButton(pauseRow, R.string.btn_pause_15, 15);
+        addPauseButton(pauseRow, R.string.btn_pause_30, 30);
+        addPauseButton(pauseRow, R.string.btn_pause_60, 60);
+        root.addView(pauseRow, new LinearLayout.LayoutParams(-1, -2));
+
+        resumePauseButton = new Button(this);
+        resumePauseButton.setText(R.string.btn_pause_resume);
+        resumePauseButton.setOnClickListener(v -> setPause(0));
+        root.addView(resumePauseButton, new LinearLayout.LayoutParams(-1, -2));
+
         Button batteryButton = new Button(this);
         batteryButton.setText(R.string.btn_battery);
         batteryButton.setOnClickListener(v -> requestBatteryExemption());
@@ -126,6 +144,11 @@ public class MainActivity extends Activity {
         usageAccessButton.setText(R.string.btn_usage_access);
         usageAccessButton.setOnClickListener(v -> openUsageAccessSettings());
         root.addView(usageAccessButton, new LinearLayout.LayoutParams(-1, -2));
+
+        accessibilityButton = new Button(this);
+        accessibilityButton.setText(R.string.btn_accessibility);
+        accessibilityButton.setOnClickListener(v -> openAccessibilitySettings());
+        root.addView(accessibilityButton, new LinearLayout.LayoutParams(-1, -2));
 
         Button testButton = new Button(this);
         testButton.setText(R.string.btn_test);
@@ -142,17 +165,26 @@ public class MainActivity extends Activity {
         });
         root.addView(fallbackSwitch, new LinearLayout.LayoutParams(-1, -2));
 
-        appFilterSwitch = new Switch(this);
-        appFilterSwitch.setText(R.string.switch_app_filter);
-        appFilterSwitch.setChecked(prefs.getBoolean(KEY_APP_FILTER_ENABLED, false));
-        appFilterSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            prefs.edit().putBoolean(KEY_APP_FILTER_ENABLED, isChecked).apply();
-            if (isChecked && !ForegroundApp.hasUsageAccess(this)) {
+        TextView filterTitle = new TextView(this);
+        filterTitle.setText(R.string.filter_mode_title);
+        filterTitle.setTextSize(16);
+        filterTitle.setPadding(0, dp(14), 0, dp(2));
+        root.addView(filterTitle, new LinearLayout.LayoutParams(-1, -2));
+
+        filterGroup = new RadioGroup(this);
+        filterGroup.setOrientation(RadioGroup.VERTICAL);
+        addFilterOption(filterGroup, R.string.filter_mode_off, 0);
+        addFilterOption(filterGroup, R.string.filter_mode_whitelist, 1);
+        addFilterOption(filterGroup, R.string.filter_mode_blacklist, 2);
+        filterGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            int mode = (Integer) group.findViewById(checkedId).getTag();
+            prefs.edit().putInt("app_filter_mode", mode).apply();
+            if (mode != 0 && !ForegroundApp.canDetectForeground(this)) {
                 openUsageAccessSettings();
             }
             refreshUi();
         });
-        root.addView(appFilterSwitch, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(filterGroup, new LinearLayout.LayoutParams(-1, -2));
 
         pickAppsButton = new Button(this);
         pickAppsButton.setText(R.string.btn_pick_apps_off);
@@ -168,6 +200,18 @@ public class MainActivity extends Activity {
             stopGuard();
         });
         root.addView(stopButton, new LinearLayout.LayoutParams(-1, -2));
+
+        // Подсказка по фоновой работе под конкретную прошивку.
+        TextView oemTitle = new TextView(this);
+        oemTitle.setText(R.string.oem_title);
+        oemTitle.setTextSize(16);
+        oemTitle.setPadding(0, dp(18), 0, dp(2));
+        root.addView(oemTitle, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView oemHint = new TextView(this);
+        oemHint.setText(oemHintRes());
+        oemHint.setTextSize(13);
+        root.addView(oemHint, new LinearLayout.LayoutParams(-1, -2));
 
         TextView historyTitle = new TextView(this);
         historyTitle.setText(R.string.history_title);
@@ -198,13 +242,89 @@ public class MainActivity extends Activity {
         setContentView(scroll);
     }
 
+    private void addPauseButton(LinearLayout row, int textRes, int minutes) {
+        Button button = new Button(this);
+        button.setText(textRes);
+        button.setOnClickListener(v -> setPause(minutes));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        row.addView(button, lp);
+    }
+
+    private void addFilterOption(RadioGroup group, int textRes, int mode) {
+        RadioButton button = new RadioButton(this);
+        button.setId(View.generateViewId());
+        button.setText(textRes);
+        button.setTag(mode);
+        group.addView(button);
+    }
+
+    private int oemHintRes() {
+        String manufacturer = Build.MANUFACTURER == null
+                ? ""
+                : Build.MANUFACTURER.toLowerCase(Locale.ROOT);
+
+        if (manufacturer.contains("xiaomi")
+                || manufacturer.contains("redmi")
+                || manufacturer.contains("poco")) {
+            return R.string.oem_hint_xiaomi;
+        }
+        if (manufacturer.contains("huawei")
+                || manufacturer.contains("honor")) {
+            return R.string.oem_hint_huawei;
+        }
+        if (manufacturer.contains("oppo")
+                || manufacturer.contains("realme")
+                || manufacturer.contains("oneplus")) {
+            return R.string.oem_hint_oppo;
+        }
+        if (manufacturer.contains("vivo")
+                || manufacturer.contains("iqoo")) {
+            return R.string.oem_hint_vivo;
+        }
+        if (manufacturer.contains("samsung")) {
+            return R.string.oem_hint_samsung;
+        }
+        return R.string.oem_hint_generic;
+    }
+
+    private boolean isPaused() {
+        return prefs.getLong(KEY_PAUSE_UNTIL, 0L) > System.currentTimeMillis();
+    }
+
+    private void setPause(int minutes) {
+        if (minutes > 0) {
+            prefs.edit().putLong(
+                    KEY_PAUSE_UNTIL,
+                    System.currentTimeMillis() + minutes * 60_000L
+            ).apply();
+        } else {
+            prefs.edit().remove(KEY_PAUSE_UNTIL).apply();
+        }
+
+        if (prefs.getBoolean(KEY_ENABLED, false)) {
+            Intent intent = new Intent(this, VoiceGuardService.class);
+            intent.setAction(minutes > 0
+                    ? VoiceGuardService.ACTION_PAUSE
+                    : VoiceGuardService.ACTION_RESUME);
+            intent.putExtra(VoiceGuardService.EXTRA_PAUSE_MINUTES, minutes);
+            try {
+                startForegroundService(intent);
+            } catch (Exception e) {
+                Log.w(TAG, "Pause action failed", e);
+            }
+        }
+        refreshUi();
+    }
+
     private void refreshUi() {
         boolean enabled = prefs.getBoolean(KEY_ENABLED, false);
         boolean fallback = prefs.getBoolean(KEY_FALLBACK_DND, true);
-        boolean appFilter = prefs.getBoolean(KEY_APP_FILTER_ENABLED, false);
+        int filterMode = VoiceGuardService.readFilterMode(prefs);
+        boolean paused = enabled && isPaused();
         boolean batteryExempt = false;
         boolean dndAccess = false;
         boolean usageAccess = ForegroundApp.hasUsageAccess(this);
+        boolean accessibilityOn = ForegroundApp.isAccessibilityServiceEnabled(this);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -217,7 +337,13 @@ public class MainActivity extends Activity {
         }
 
         if (status != null) {
-            status.setText(enabled ? R.string.status_on : R.string.status_off);
+            if (paused) {
+                String time = new SimpleDateFormat("HH:mm", Locale.getDefault())
+                        .format(new Date(prefs.getLong(KEY_PAUSE_UNTIL, 0L)));
+                status.setText(getString(R.string.status_paused, time));
+            } else {
+                status.setText(enabled ? R.string.status_on : R.string.status_off);
+            }
         }
         if (details != null) {
             String mode = getString(fallback
@@ -229,9 +355,14 @@ public class MainActivity extends Activity {
             String dnd = getString(dndAccess
                     ? R.string.details_dnd_ok
                     : R.string.details_dnd_warn);
-            String usage = getString(usageAccess
-                    ? R.string.details_usage_ok
-                    : R.string.details_usage_warn);
+            String usage;
+            if (usageAccess) {
+                usage = getString(R.string.details_usage_ok);
+            } else if (accessibilityOn) {
+                usage = getString(R.string.details_usage_alt_ok);
+            } else {
+                usage = getString(R.string.details_usage_warn);
+            }
             details.setText(mode + "\n" + battery + "\n" + dnd + "\n" + usage);
         }
         if (dndAccessButton != null) {
@@ -244,10 +375,30 @@ public class MainActivity extends Activity {
                     ? R.string.btn_usage_access_granted
                     : R.string.btn_usage_access);
         }
+        if (accessibilityButton != null) {
+            accessibilityButton.setText(accessibilityOn
+                    ? R.string.btn_accessibility_granted
+                    : R.string.btn_accessibility);
+        }
+        if (resumePauseButton != null) {
+            resumePauseButton.setVisibility(paused ? View.VISIBLE : View.GONE);
+        }
+        if (filterGroup != null) {
+            for (int i = 0; i < filterGroup.getChildCount(); i++) {
+                RadioButton rb = (RadioButton) filterGroup.getChildAt(i);
+                Object tag = rb.getTag();
+                if (tag instanceof Integer && (Integer) tag == filterMode) {
+                    if (!rb.isChecked()) {
+                        rb.setChecked(true);
+                    }
+                    break;
+                }
+            }
+        }
         if (pickAppsButton != null) {
             Set<String> allowed = prefs.getStringSet(KEY_ALLOWED_APPS, null);
             int count = allowed == null ? 0 : allowed.size();
-            pickAppsButton.setText(appFilter
+            pickAppsButton.setText(filterMode != 0
                     ? getString(R.string.btn_pick_apps_count, count)
                     : getString(R.string.btn_pick_apps_off));
         }
@@ -399,6 +550,14 @@ public class MainActivity extends Activity {
     private void openUsageAccessSettings() {
         try {
             startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+        } catch (Exception e) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
+    }
+
+    private void openAccessibilitySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         } catch (Exception e) {
             startActivity(new Intent(Settings.ACTION_SETTINGS));
         }

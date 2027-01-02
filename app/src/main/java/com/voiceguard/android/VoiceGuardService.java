@@ -26,11 +26,16 @@ public class VoiceGuardService extends Service {
     private static final String TAG = "VoiceGuard";
     public static final String ACTION_TEST = "com.voiceguard.android.action.TEST";
     public static final String ACTION_SET_ENABLED = "com.voiceguard.android.action.SET_ENABLED";
+    public static final String ACTION_PAUSE = "com.voiceguard.android.action.PAUSE";
+    public static final String ACTION_RESUME = "com.voiceguard.android.action.RESUME";
+    public static final String EXTRA_PAUSE_MINUTES = "minutes";
 
     private static final String PREFS = "voice_guard";
     private static final String KEY_ENABLED = "enabled";
     private static final String KEY_APP_FILTER_ENABLED = "app_filter_enabled";
+    private static final String KEY_APP_FILTER_MODE = "app_filter_mode";
     private static final String KEY_ALLOWED_APPS = "allowed_apps";
+    private static final String KEY_PAUSE_UNTIL = "pause_until_ms";
     private static final String KEY_MUTED_BY_US = "muted_notification_by_us";
     private static final String KEY_PREVIOUS_NOTIFICATION_VOLUME = "previous_notification_volume";
     private static final String KEY_FALLBACK_DND = "fallback_dnd";
@@ -145,11 +150,92 @@ public class VoiceGuardService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_TEST.equals(intent.getAction())) {
+        String action = intent != null ? intent.getAction() : null;
+
+        if (ACTION_TEST.equals(action)) {
             testShieldForFiveSeconds();
+        } else if (ACTION_PAUSE.equals(action)) {
+            int minutes = intent.getIntExtra(EXTRA_PAUSE_MINUTES, 30);
+            applyPause(minutes);
+        } else if (ACTION_RESUME.equals(action)) {
+            clearPause();
         }
 
         return START_STICKY;
+    }
+
+    private long getPauseUntil() {
+        return prefs.getLong(KEY_PAUSE_UNTIL, 0L);
+    }
+
+    private boolean isPaused() {
+        return getPauseUntil() > System.currentTimeMillis();
+    }
+
+    private void applyPause(int minutes) {
+        long until = System.currentTimeMillis()
+                + Math.max(1, minutes) * 60_000L;
+        prefs.edit().putLong(KEY_PAUSE_UNTIL, until).apply();
+
+        if (shieldActive) {
+            exitShield();
+        }
+
+        updateForegroundText(getString(
+                R.string.notif_paused_until,
+                formatTime(until)
+        ));
+
+        handler.removeCallbacks(pauseExpiryRunnable);
+        handler.postDelayed(
+                pauseExpiryRunnable,
+                Math.max(1000L, until - System.currentTimeMillis())
+        );
+    }
+
+    private void clearPause() {
+        handler.removeCallbacks(pauseExpiryRunnable);
+        prefs.edit().remove(KEY_PAUSE_UNTIL).apply();
+
+        // Пауза снималась во время записи — пересматриваем решение.
+        sessionSuppressed = false;
+
+        updateForegroundText(getString(R.string.notif_idle));
+
+        try {
+            handleRecordingConfigs(
+                    audioManager.getActiveRecordingConfigurations()
+            );
+        } catch (Exception e) {
+            Log.w(TAG, "Re-evaluate after resume failed", e);
+        }
+    }
+
+    private final Runnable pauseExpiryRunnable = new Runnable() {
+        @Override
+        public void run() {
+            prefs.edit().remove(KEY_PAUSE_UNTIL).apply();
+            sessionSuppressed = false;
+
+            if (!shieldActive) {
+                updateForegroundText(getString(R.string.notif_idle));
+            }
+
+            try {
+                handleRecordingConfigs(
+                        audioManager.getActiveRecordingConfigurations()
+                );
+            } catch (Exception e) {
+                Log.w(TAG, "Re-evaluate after pause expiry failed", e);
+            }
+        }
+    };
+
+    private static String formatTime(long millis) {
+        return new java.text.SimpleDateFormat(
+                "HH:mm",
+                java.util.Locale.getDefault()
+        ).format(new java.util.Date(millis));
     }
 
     private void handleRecordingConfigs(
@@ -163,12 +249,23 @@ public class VoiceGuardService extends Service {
             if (shieldActive) {
                 updateForegroundText(getString(R.string.notif_shielded));
             } else if (!sessionSuppressed) {
-                if (shouldShieldForCurrentSession()) {
+                if (isPaused()) {
+                    sessionSuppressed = true;
+                    sessionStartMs = System.currentTimeMillis();
+                    sessionPkg = ForegroundApp.canDetectForeground(this)
+                            ? ForegroundApp.getForegroundPackage(this)
+                            : null;
+
+                    updateForegroundText(getString(
+                            R.string.notif_paused_until,
+                            formatTime(getPauseUntil())
+                    ));
+                } else if (shouldShieldForCurrentSession()) {
                     enterShield();
                 } else {
                     sessionSuppressed = true;
                     sessionStartMs = System.currentTimeMillis();
-                    sessionPkg = ForegroundApp.hasUsageAccess(this)
+                    sessionPkg = ForegroundApp.canDetectForeground(this)
                             ? ForegroundApp.getForegroundPackage(this)
                             : null;
 
@@ -185,15 +282,26 @@ public class VoiceGuardService extends Service {
     }
 
     /**
-     * Фильтр «работать только в выбранных приложениях».
-     * Если фильтр выключен или нет доступа к статистике —
-     * защита работает везде (fail-open).
+     * Режим фильтра приложений: 0 — выключен (везде),
+     * 1 — белый список (только выбранные), 2 — чёрный список
+     * (везде, кроме выбранных). Если нет доступа к определению
+     * foreground-приложения — защита работает везде (fail-open).
      */
+    static int readFilterMode(SharedPreferences prefs) {
+        int mode = prefs.getInt(KEY_APP_FILTER_MODE, -1);
+        if (mode < 0) {
+            mode = prefs.getBoolean(KEY_APP_FILTER_ENABLED, false) ? 1 : 0;
+            prefs.edit().putInt(KEY_APP_FILTER_MODE, mode).apply();
+        }
+        return mode;
+    }
+
     private boolean shouldShieldForCurrentSession() {
-        if (!prefs.getBoolean(KEY_APP_FILTER_ENABLED, false)) {
+        int mode = readFilterMode(prefs);
+        if (mode == 0) {
             return true;
         }
-        if (!ForegroundApp.hasUsageAccess(this)) {
+        if (!ForegroundApp.canDetectForeground(this)) {
             return true;
         }
 
@@ -212,17 +320,18 @@ public class VoiceGuardService extends Service {
             return true;
         }
 
-        Set<String> allowed = prefs.getStringSet(
+        Set<String> selected = prefs.getStringSet(
                 KEY_ALLOWED_APPS,
                 Collections.emptySet()
         );
+        boolean inList = selected != null && selected.contains(foreground);
 
-        return allowed != null && allowed.contains(foreground);
+        return mode == 1 ? inList : !inList;
     }
 
     private void beginSession() {
         sessionStartMs = System.currentTimeMillis();
-        sessionPkg = ForegroundApp.hasUsageAccess(this)
+        sessionPkg = ForegroundApp.canDetectForeground(this)
                 ? ForegroundApp.getForegroundPackage(this)
                 : null;
     }
